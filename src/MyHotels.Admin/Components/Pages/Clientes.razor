@@ -2,53 +2,107 @@
 @attribute [Authorize(Policy = "Staff")]
 @using Microsoft.AspNetCore.Identity
 @using Microsoft.EntityFrameworkCore
-@using MyHotels.Domain.Identity
+@using MyHotels.Infrastructure.Data
 @using MyHotels.Infrastructure.Identity
 @inject UserManager<ApplicationUser> UserManager
+@inject IDbContextFactory<ApplicationDbContext> DbFactory
 @inject AuthenticationStateProvider AuthenticationStateProvider
+@inject IMensagensService Mensagens
 @rendermode InteractiveServer
 
 <PageTitle>Clientes</PageTitle>
 <h1>Gestão de clientes</h1>
 
-@if (!string.IsNullOrWhiteSpace(_message))
-{
-    <p class="info">@_message</p>
-}
+<Aviso />
+
+<p class="info">
+    Os clientes registados no frontend ficam <span class="badge pending">Pendente</span> até serem ativados aqui.
+    Só podem entrar e reservar clientes com conta ativa, estado <span class="badge ok">Ativo</span> e perfil Cliente.
+</p>
+
+<div class="toolbar filtros">
+    <input @bind="_search" @bind:event="oninput" placeholder="Nome, email, NIF ou telemóvel" />
+    <select @bind="_filterStatus">
+        <option value="">Pendentes e ativos</option>
+        <option value="pendente">Só pendentes</option>
+        <option value="ativo">Só ativos</option>
+    </select>
+    <select @bind="_filterConta">
+        <option value="">Contas ativas e inativas</option>
+        <option value="ativa">Só contas ativas</option>
+        <option value="inativa">Só contas inativas</option>
+    </select>
+    <select @bind="_filterPerfil">
+        <option value="cliente">Com perfil Cliente</option>
+        <option value="sem">Sem perfil Cliente</option>
+        <option value="">Todos (exceto staff)</option>
+    </select>
+</div>
 
 <table class="table">
     <thead>
         <tr>
-            <th>Nome</th>
-            <th>Email</th>
-            <th>Estado conta</th>
-            <th>Estado cliente</th>
+            <th><Ordenavel Campo="name" Titulo="Nome" Estado="_ordem" Alterada="() => _page = 0" /></th>
+            <th><Ordenavel Campo="email" Titulo="Email" Estado="_ordem" Alterada="() => _page = 0" /></th>
+            <th>Contactos</th>
+            <th><Ordenavel Campo="bookings" Titulo="Reservas" Estado="_ordem" Alterada="() => _page = 0" /></th>
+            <th><Ordenavel Campo="status" Titulo="Estado" Estado="_ordem" Alterada="() => _page = 0" /></th>
             <th></th>
         </tr>
     </thead>
     <tbody>
-        @foreach (var user in _clients)
+        @foreach (var user in Paginas.Pagina(Filtered(), _page, _pageSize))
         {
-            <tr>
-                <td>@(user.DisplayName ?? $"{user.FirstName} {user.LastName}")</td>
+            var cliente = _comPerfil.Contains(user.Id);
+            <tr class="@(user.IsActive ? null : "inativo")">
+                <td>@Nome(user)</td>
                 <td>@user.Email</td>
-                <td>@(user.IsActive ? "Ativo" : "Inativo")</td>
-                <td>@user.CustomerStatus</td>
+                <td>
+                    @if (user.Nif is not null) { <div>NIF @user.Nif</div> }
+                    @if (user.PhoneNumberCustom is not null) { <div>Tel. @user.PhoneNumberCustom</div> }
+                    @if (user.Address is not null) { <small>@user.Address @user.PostalCode</small> }
+                </td>
+                <td>@_reservas.GetValueOrDefault(user.Id)</td>
+                <td>
+                    <span class="badge @(user.IsActive ? "ok" : "off")">Conta @(user.IsActive ? "ativa" : "inativa")</span>
+                    <span class="badge @(user.CustomerStatus == CustomerStatus.Active ? "ok" : "pending")">@(user.CustomerStatus == CustomerStatus.Active ? "Ativo" : "Pendente")</span>
+                    <span class="badge @(cliente ? "ok" : "off")">@(cliente ? "Perfil Cliente" : "Sem perfil")</span>
+                </td>
                 <td class="actions">
-                    <button class="btn" @onclick="() => ToggleActiveAsync(user)">@(user.IsActive ? "Inativar" : "Ativar")</button>
-                    <button class="btn" @onclick="() => ToggleCustomerStatusAsync(user)">
+                    <button class="btn @(user.CustomerStatus == CustomerStatus.Pending ? "btn-primary" : null)" @onclick="() => ToggleCustomerStatusAsync(user)">
                         @(user.CustomerStatus == CustomerStatus.Pending ? "Ativar cliente" : "Tornar pendente")
                     </button>
+                    <button class="btn" disabled="@(user.Id == _currentUserId)" @onclick="() => ToggleActiveAsync(user)">@(user.IsActive ? "Inativar conta" : "Ativar conta")</button>
+                    <button class="btn" @onclick="() => ToggleRoleAsync(user)">@(cliente ? "Retirar perfil Cliente" : "Atribuir perfil Cliente")</button>
                 </td>
             </tr>
         }
     </tbody>
 </table>
 
+<Paginacao @bind-Pagina="_page" @bind-Tamanho="_pageSize" TotalRegistos="Filtered().Count()" />
+
 @code {
-    private List<ApplicationUser> _clients = [];
-    private string? _message;
+    private List<ApplicationUser> _users = [];
+    private HashSet<string> _comPerfil = [];
+    private Dictionary<string, int> _reservas = [];
     private string? _currentUserId;
+    private string _search = string.Empty;
+    private string _filterStatus = string.Empty;
+    private string _filterConta = string.Empty;
+    private string _filterPerfil = "cliente";
+    private int _page;
+    private int _pageSize = 10;
+    private readonly Ordenacao _ordem = new("status");
+
+    private Dictionary<string, Func<ApplicationUser, object?>> Chaves => new()
+    {
+        ["name"] = Nome,
+        ["email"] = x => x.Email,
+        ["bookings"] = x => _reservas.GetValueOrDefault(x.Id),
+        // pendentes primeiro, depois ativos, contas inativas no fim
+        ["status"] = x => (x.IsActive ? 0 : 2) + (x.CustomerStatus == CustomerStatus.Pending ? 0 : 1)
+    };
 
     protected override async Task OnInitializedAsync()
     {
@@ -59,31 +113,120 @@
 
     private async Task ReloadAsync()
     {
-        var users = await UserManager.GetUsersInRoleAsync(AppRoles.Cliente);
-        _clients = users.OrderBy(x => x.Email).ToList();
+        await using var db = await DbFactory.CreateDbContextAsync();
+
+        // Utilizadores que não são staff (clientes e contas sem perfil).
+        var staffIds = (await UserManager.GetUsersInRoleAsync(AppRoles.Administrador))
+            .Concat(await UserManager.GetUsersInRoleAsync(AppRoles.Funcionario))
+            .Select(u => u.Id)
+            .ToHashSet();
+        _comPerfil = (await UserManager.GetUsersInRoleAsync(AppRoles.Cliente)).Select(u => u.Id).ToHashSet();
+
+        _users = (await db.Users.AsNoTracking().ToListAsync())
+            .Where(u => !staffIds.Contains(u.Id))
+            .ToList();
+        _reservas = await db.Bookings
+            .GroupBy(b => b.CustomerId)
+            .Select(g => new { g.Key, Total = g.Count() })
+            .ToDictionaryAsync(x => x.Key, x => x.Total);
     }
 
-    private async Task ToggleActiveAsync(ApplicationUser user)
+    private static string Nome(ApplicationUser u) =>
+        !string.IsNullOrWhiteSpace(u.DisplayName) ? u.DisplayName : $"{u.FirstName} {u.LastName}".Trim();
+
+    private IEnumerable<ApplicationUser> Filtered()
     {
-        if (user.Id == _currentUserId)
+        var query = _users.AsEnumerable();
+        if (!string.IsNullOrWhiteSpace(_search))
         {
-            _message = "Não pode desativar o seu próprio registo.";
+            var t = _search.Trim();
+            query = query.Where(u => Nome(u).Contains(t, StringComparison.OrdinalIgnoreCase)
+                                     || (u.Email?.Contains(t, StringComparison.OrdinalIgnoreCase) ?? false)
+                                     || (u.Nif?.ToString().Contains(t) ?? false)
+                                     || (u.PhoneNumberCustom?.Contains(t) ?? false));
+        }
+
+        query = _filterStatus switch
+        {
+            "pendente" => query.Where(u => u.CustomerStatus == CustomerStatus.Pending),
+            "ativo" => query.Where(u => u.CustomerStatus == CustomerStatus.Active),
+            _ => query
+        };
+
+        query = _filterConta switch
+        {
+            "ativa" => query.Where(u => u.IsActive),
+            "inativa" => query.Where(u => !u.IsActive),
+            _ => query
+        };
+
+        query = _filterPerfil switch
+        {
+            "cliente" => query.Where(u => _comPerfil.Contains(u.Id)),
+            "sem" => query.Where(u => !_comPerfil.Contains(u.Id)),
+            _ => query
+        };
+
+        return _ordem.Aplicar(query, Chaves);
+    }
+
+    // As alterações são feitas sobre a entidade carregada pelo UserManager (com o concurrency stamp atual).
+    private async Task<ApplicationUser?> CarregarAsync(string id)
+    {
+        var user = await UserManager.FindByIdAsync(id);
+        if (user is null) Mensagens.Erro("O utilizador já não existe.");
+        return user;
+    }
+
+    private async Task ToggleActiveAsync(ApplicationUser linha)
+    {
+        if (linha.Id == _currentUserId)
+        {
+            Mensagens.Erro("Não pode desativar o seu próprio registo.");
             return;
         }
 
+        var user = await CarregarAsync(linha.Id);
+        if (user is null) return;
         user.IsActive = !user.IsActive;
-        await UserManager.UpdateAsync(user);
-        _message = "Estado da conta atualizado.";
+        await GuardarAsync(user, user.IsActive ? $"Conta de {Nome(user)} ativada." : $"Conta de {Nome(user)} inativada: deixa de poder entrar no frontend.");
+    }
+
+    private async Task ToggleCustomerStatusAsync(ApplicationUser linha)
+    {
+        var user = await CarregarAsync(linha.Id);
+        if (user is null) return;
+        user.CustomerStatus = user.CustomerStatus == CustomerStatus.Pending ? CustomerStatus.Active : CustomerStatus.Pending;
+        await GuardarAsync(user, user.CustomerStatus == CustomerStatus.Active
+            ? $"{Nome(user)} passou a cliente ativo e já pode reservar."
+            : $"{Nome(user)} voltou ao estado pendente.");
+    }
+
+    private async Task ToggleRoleAsync(ApplicationUser linha)
+    {
+        var user = await CarregarAsync(linha.Id);
+        if (user is null) return;
+
+        var tem = await UserManager.IsInRoleAsync(user, AppRoles.Cliente);
+        var result = tem
+            ? await UserManager.RemoveFromRoleAsync(user, AppRoles.Cliente)
+            : await UserManager.AddToRoleAsync(user, AppRoles.Cliente);
+
+        if (!result.Succeeded)
+        {
+            Mensagens.Erro(string.Join(" ", result.Errors.Select(e => e.Description)));
+            return;
+        }
+
+        Mensagens.Sucesso(tem ? $"Perfil Cliente retirado a {Nome(user)}." : $"Perfil Cliente atribuído a {Nome(user)}.");
         await ReloadAsync();
     }
 
-    private async Task ToggleCustomerStatusAsync(ApplicationUser user)
+    private async Task GuardarAsync(ApplicationUser user, string sucesso)
     {
-        user.CustomerStatus = user.CustomerStatus == CustomerStatus.Pending
-            ? CustomerStatus.Active
-            : CustomerStatus.Pending;
-        await UserManager.UpdateAsync(user);
-        _message = "Estado de cliente atualizado.";
+        var result = await UserManager.UpdateAsync(user);
+        if (result.Succeeded) Mensagens.Sucesso(sucesso);
+        else Mensagens.Erro(string.Join(" ", result.Errors.Select(e => e.Description)));
         await ReloadAsync();
     }
 }

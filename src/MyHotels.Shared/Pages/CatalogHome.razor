@@ -1,6 +1,3 @@
-@using MyHotels.Shared.Data.DTO
-@using MyHotels.Shared.Data.Interfaces
-@using MyHotels.Shared.Data.Services
 @inject ICatalogApi CatalogApi
 @inject CartState Cart
 @inject NavigationManager Navigation
@@ -8,33 +5,46 @@
 <section class="mh-hero">
     <div class="mh-hero-copy">
         <p class="mh-brand">MyHotels</p>
-        <h1>Alojamentos da nossa cadeia</h1>
-        <p>Explore hotéis, categorias e reserve online quando estiver disponível.</p>
+        <h1>Alojamentos da nossa cadeia de hotéis e aparthotéis</h1>
+        <p>Escolha um hotel, filtre por categoria e reserve online. Só precisa de iniciar sessão para pagar.</p>
     </div>
     @if (_featured is not null)
     {
-        <aside class="mh-featured">
-            <span>Destaque</span>
-            <strong>@_featured.Name</strong>
-            <p>@_featured.HotelName · @_featured.City</p>
-            <p class="mh-price">@_featured.FinalPrice.ToString("C")</p>
-            <button class="mh-btn" @onclick="() => OpenDetails(_featured.Id)">Ver detalhes</button>
+        <aside class="mh-featured" @onclick="() => OpenDetails(_featured.Id)">
+            <ImagemApi Caminho="@_featured.ImageUrl" Texto="@_featured.Name" Classe="mh-featured-img" />
+            <div class="mh-featured-body">
+                <span class="mh-tag">Destaque</span>
+                <strong>@_featured.Name</strong>
+                <p>@_featured.HotelName · @_featured.City</p>
+                <p class="mh-price">@_featured.FinalPrice.ToString("C") <small>/ noite</small></p>
+            </div>
         </aside>
     }
 </section>
 
+@if (!string.IsNullOrWhiteSpace(_error))
+{
+    <p class="mh-error">@_error</p>
+}
+
 <section class="mh-strip">
     <div class="mh-strip-header">
         <h2>Hotéis</h2>
-        <p>Selecione um hotel para filtrar os alojamentos.</p>
+        <p>Escolha um hotel ou aparthotel para ver os seus alojamentos.</p>
     </div>
-    <div class="mh-rail">
-        <button class="mh-chip @(_selectedHotelId is null ? "active" : null)" @onclick="() => SelectHotel(null)">Todos</button>
+    <div class="mh-rail mh-rail-cards">
+        <button class="mh-tile @(_selectedHotelId is null ? "active" : null)" @onclick="() => SelectHotel(null)">
+            <div class="mh-tile-all">Todos</div>
+            <span class="mh-tile-label"><strong>Todos os hotéis</strong><small>@_hotels.Count hotéis</small></span>
+        </button>
         @foreach (var hotel in _hotels)
         {
-            <button class="mh-chip @(_selectedHotelId == hotel.Id ? "active" : null)" @onclick="() => SelectHotel(hotel.Id)">
-                <strong>@hotel.Name</strong>
-                <span>@hotel.City · @hotel.Stars★</span>
+            <button class="mh-tile @(_selectedHotelId == hotel.Id ? "active" : null)" @onclick="() => SelectHotel(hotel.Id)">
+                <ImagemApi Caminho="@hotel.ImageUrl" Texto="@hotel.Name" Classe="mh-tile-img" />
+                <span class="mh-tile-label">
+                    <strong>@hotel.Name</strong>
+                    <small>@hotel.City · @Estrelas(hotel.Stars) · @hotel.AccommodationCount alojamentos</small>
+                </span>
             </button>
         }
     </div>
@@ -43,38 +53,65 @@
 <section class="mh-strip">
     <div class="mh-strip-header">
         <h2>Categorias</h2>
-        <p>Segundo friso para refinar por tipo de alojamento.</p>
+        <p>Refine pelo tipo de alojamento.</p>
     </div>
-    <div class="mh-rail">
-        <button class="mh-chip @(_selectedCategoryId is null ? "active" : null)" @onclick="() => SelectCategory(null)">Todas</button>
+    <div class="mh-rail mh-rail-cards">
+        <button class="mh-tile small @(_selectedCategoryId is null ? "active" : null)" @onclick="() => SelectCategory(null)">
+            <div class="mh-tile-all">Todas</div>
+            <span class="mh-tile-label"><strong>Todas as categorias</strong></span>
+        </button>
         @foreach (var category in _categories)
         {
-            <button class="mh-chip @(_selectedCategoryId == category.Id ? "active" : null)" @onclick="() => SelectCategory(category.Id)">
-                @category.Name
+            <button class="mh-tile small @(_selectedCategoryId == category.Id ? "active" : null)" @onclick="() => SelectCategory(category.Id)">
+                <ImagemApi Caminho="@category.ImageUrl" Texto="@category.Name" Classe="mh-tile-img" />
+                <span class="mh-tile-label"><strong>@category.Name</strong><small>@category.Description</small></span>
             </button>
         }
     </div>
 </section>
 
 <section class="mh-strip">
-    <div class="mh-strip-header">
-        <h2>Alojamentos</h2>
-        <p>Terceiro friso com a oferta filtrada.</p>
+    <div class="mh-strip-header mh-strip-tools">
+        <div>
+            <h2>Alojamentos</h2>
+            <p>@_accommodations.Count resultado(s)@(Filtro)</p>
+        </div>
+        <div class="mh-tools">
+            <input class="form-control" placeholder="Pesquisar nome ou cidade…" @bind="_search" @bind:event="oninput" @onkeyup="SearchKeyUp" />
+            <select class="form-control" @bind="_sort" @bind:after="ReloadAccommodationsAsync">
+                <option value="name">Nome</option>
+                <option value="price">Preço (mais baixo)</option>
+                <option value="priceDesc">Preço (mais alto)</option>
+                <option value="stars">Estrelas</option>
+            </select>
+        </div>
     </div>
+
+    @if (_accommodations.Count == 0 && _loaded)
+    {
+        <p class="mh-empty">Não há alojamentos para os filtros escolhidos.</p>
+    }
+
     <div class="mh-rail mh-products">
         @foreach (var item in _accommodations)
         {
             <article class="mh-card">
+                <div class="mh-card-img" @onclick="() => OpenDetails(item.Id)">
+                    <ImagemApi Caminho="@item.ImageUrl" Texto="@item.Name" Classe="mh-card-photo" />
+                    <span class="mh-card-flag @(item.IsAvailableForBooking ? "ok" : "info")">
+                        @(item.IsAvailableForBooking ? "Reserva online" : item.AvailabilityMode)
+                    </span>
+                </div>
                 <div class="mh-card-body">
                     <h3>@item.Name</h3>
-                    <p>@item.HotelName · @item.CategoryName</p>
-                    <p class="mh-price">@item.FinalPrice.ToString("C") / noite</p>
-                    <p>@(item.IsAvailableForBooking ? $"Disponível · stock {item.Stock}" : "Apenas listagem")</p>
+                    <p class="mh-meta">@item.HotelName · @item.City · @Estrelas(item.Stars)</p>
+                    <p class="mh-meta">@item.CategoryName · até @item.Capacity pessoa(s)</p>
+                    <p class="mh-price">@item.FinalPrice.ToString("C") <small>/ noite</small></p>
                     <div class="mh-card-actions">
-                        <button class="mh-btn" @onclick="() => OpenDetails(item.Id)">Detalhes</button>
+                        <button class="mh-btn secondary" @onclick="() => OpenDetails(item.Id)">Detalhes</button>
                         @if (item.IsAvailableForBooking)
                         {
-                            <button class="mh-btn secondary" @onclick="() => Cart.Add(item)">Adicionar</button>
+                            <button class="mh-btn" @onclick="() => AddToCart(item)">Reservar</button>
                         }
                     </div>
                 </div>
@@ -83,34 +120,55 @@
     </div>
 </section>
 
-@if (!string.IsNullOrWhiteSpace(_error))
+@if (!string.IsNullOrWhiteSpace(_toast))
 {
-    <p class="mh-error">@_error</p>
+    <div class="mh-toast @(_toastError ? "error" : null)" @onclick="() => _toast = null">@_toast</div>
 }
 
 @code {
     private IReadOnlyList<HotelDto> _hotels = [];
     private IReadOnlyList<CategoryDto> _categories = [];
     private IReadOnlyList<AccommodationDto> _accommodations = [];
-    private FeaturedAccommodationDto? _featured;
+    private AccommodationDto? _featured;
     private int? _selectedHotelId;
     private int? _selectedCategoryId;
+    private string? _search;
+    private string _sort = "name";
     private string? _error;
+    private string? _toast;
+    private bool _toastError;
+    private bool _loaded;
+
+    private string Filtro
+    {
+        get
+        {
+            var partes = new List<string>();
+            if (_selectedHotelId is not null) partes.Add(_hotels.FirstOrDefault(h => h.Id == _selectedHotelId)?.Name ?? "");
+            if (_selectedCategoryId is not null) partes.Add(_categories.FirstOrDefault(c => c.Id == _selectedCategoryId)?.Name ?? "");
+            return partes.Count == 0 ? "" : " · " + string.Join(" · ", partes);
+        }
+    }
 
     protected override async Task OnInitializedAsync()
     {
         try
         {
-            _hotels = await CatalogApi.GetHotelsAsync();
-            _categories = await CatalogApi.GetCategoriesAsync();
-            _featured = await CatalogApi.GetFeaturedAsync();
+            var hotels = CatalogApi.GetHotelsAsync();
+            var categories = CatalogApi.GetCategoriesAsync();
+            var featured = CatalogApi.GetFeaturedAsync();
+            _hotels = await hotels;
+            _categories = await categories;
+            _featured = await featured;
             await ReloadAccommodationsAsync();
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {
-            _error = $"Não foi possível contactar a API: {ex.Message}";
+            _error = "Não foi possível contactar a API. Confirme que a MyHotels.Api está a correr.";
         }
     }
+
+    private static string Estrelas(int n) => new string('★', Math.Clamp(n, 0, 5));
 
     private async Task SelectHotel(int? hotelId)
     {
@@ -124,10 +182,37 @@
         await ReloadAccommodationsAsync();
     }
 
-    private async Task ReloadAccommodationsAsync()
+    private async Task SearchKeyUp(KeyboardEventArgs e)
     {
-        _accommodations = await CatalogApi.GetAccommodationsAsync(_selectedHotelId, _selectedCategoryId);
+        if (e.Key is "Enter" || string.IsNullOrEmpty(_search) || _search.Length >= 2)
+        {
+            await ReloadAccommodationsAsync();
+        }
     }
 
-    private void OpenDetails(int id) => Navigation.NavigateTo($"/alojamento/{id}");
+    private async Task ReloadAccommodationsAsync()
+    {
+        try
+        {
+            _accommodations = await CatalogApi.GetAccommodationsAsync(_selectedHotelId, _selectedCategoryId, _search, _sort);
+            _error = null;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        {
+            _error = "Não foi possível carregar os alojamentos.";
+        }
+        finally
+        {
+            _loaded = true;
+        }
+    }
+
+    private void AddToCart(AccommodationDto item)
+    {
+        var erro = Cart.Add(item);
+        _toastError = erro is not null;
+        _toast = erro ?? $"{item.Name} foi adicionado à reserva.";
+    }
+
+    private void OpenDetails(int id) => Navigation.NavigateTo($"alojamento/{id}");
 }

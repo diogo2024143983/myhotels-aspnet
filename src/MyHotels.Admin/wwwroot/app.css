@@ -17,6 +17,10 @@ h1 {
     margin-top: 0;
 }
 
+h1:focus {
+    outline: none;
+}
+
 a {
     color: var(--mh-accent);
 }
@@ -146,3 +150,71 @@ a {
     right: 0.75rem;
     top: 0.5rem;
 }
+
+/* ---------- avisos, filtros, ordenação, estados ---------- */
+
+.aviso {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 0.75rem 1rem;
+    margin-bottom: 1rem;
+    border-radius: 0.35rem;
+}
+
+.aviso button { background: transparent; border: none; font-size: 1.1rem; font-weight: bold; color: inherit; }
+.aviso.sucesso { background: #d1fae5; color: #065f46; border: 1px solid #6ee7b7; }
+.aviso.erro { background: #fee2e2; color: #991b1b; border: 1px solid #fca5a5; }
+
+.filtros select, .filtros input { width: auto; min-width: 10rem; }
+
+.table th .link-btn { text-decoration: none; font-weight: 600; white-space: nowrap; }
+.table th .link-btn span { color: #9fb3c8; font-size: 0.8em; }
+.table th .link-btn.ativo span { color: var(--mh-accent); }
+.table tr.inativo td { color: #829ab1; }
+.table .num { text-align: right; white-space: nowrap; }
+
+.paginacao select { width: auto; }
+
+.thumb { width: 64px; height: 48px; object-fit: cover; border-radius: 4px; }
+.preview { max-height: 80px; margin-top: 8px; border-radius: 4px; border: 1px solid #ddd; }
+
+.badge {
+    display: inline-block;
+    padding: 0.1rem 0.55rem;
+    border-radius: 999px;
+    font-size: 0.78rem;
+    font-weight: 600;
+    background: #e2e8f0;
+    color: #334155;
+    margin: 0 0.2rem 0.2rem 0;
+    white-space: nowrap;
+}
+
+.badge.ok, .badge.confirmed { background: #d1fae5; color: #065f46; }
+.badge.warn, .badge.pending { background: #fff3c4; color: #7a5b00; }
+.badge.paid { background: #dbeafe; color: #1e40af; }
+.badge.off, .badge.rejected, .badge.cancelled { background: #fee2e2; color: #991b1b; }
+
+.panel {
+    background: #fff;
+    border: 1px solid var(--mh-border);
+    border-radius: 0.5rem;
+    padding: 1rem 1.25rem;
+    margin-bottom: 1rem;
+}
+
+.panel h2 { margin-top: 0; font-size: 1.15rem; }
+
+.kpis {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+    gap: 0.75rem;
+    margin: 1rem 0;
+}
+
+.kpi { background: #fff; border: 1px solid var(--mh-border); border-radius: 0.5rem; padding: 0.85rem 1rem; }
+.kpi strong { display: block; font-size: 1.4rem; color: var(--mh-accent-dark); }
+.kpi span { color: #627d98; font-size: 0.88rem; }
+
+.sub-items { margin: 0.25rem 0 0; padding-left: 1rem; color: #486581; font-size: 0.9rem; }

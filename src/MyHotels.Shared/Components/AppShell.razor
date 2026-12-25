@@ -1,0 +1,57 @@
+@using MyHotels.Shared.Data.Services
+@inject CartState Cart
+@inject SessaoCliente Sessao
+@implements IDisposable
+
+@* Estrutura comum a todos os frontends (Web e MAUI): barra de topo + conteúdo. *@
+<div class="mh-shell">
+    <header class="mh-topbar">
+        <a class="mh-logo" href="">My<span>Hotels</span></a>
+        <nav class="mh-nav">
+            <NavLink href="" Match="NavLinkMatch.All">Oferta</NavLink>
+            <NavLink href="carrinho">Reserva <span class="mh-badge">@Cart.Items.Sum(x => x.Quantity)</span></NavLink>
+            @if (Sessao.Autenticado)
+            {
+                <NavLink href="minhas-reservas">As minhas reservas</NavLink>
+                <span class="mh-user" title="Sessão iniciada">@Sessao.Email</span>
+                <NavLink href="conta/logout">Sair</NavLink>
+            }
+            else
+            {
+                <NavLink href="conta/login">Entrar</NavLink>
+                <NavLink href="conta/registo" class="mh-nav-cta">Registar</NavLink>
+            }
+        </nav>
+    </header>
+    <main>
+        @ChildContent
+    </main>
+    <footer class="mh-footer">MyHotels · Programação Web 2026/27</footer>
+</div>
+
+@code {
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    protected override void OnInitialized()
+    {
+        Cart.Changed += OnChanged;
+        Sessao.Changed += OnChanged;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        // O token está no localStorage: só se pode ler depois do primeiro render (JS interop).
+        if (firstRender)
+        {
+            await Sessao.CarregarAsync();
+        }
+    }
+
+    private void OnChanged() => InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        Cart.Changed -= OnChanged;
+        Sessao.Changed -= OnChanged;
+    }
+}

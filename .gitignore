@@ -13,3 +13,9 @@
 *.ldf
 appsettings.Local.json
 
+
+# Ficheiros temporários do Visual Studio/MSBuild
+*.Backup.tmp
+
+# Exportação da BD para entrega (gerada por scripts/exportar-bd.ps1)
+entrega/

@@ -13,8 +13,8 @@
 <h1>Alojamentos (produtos)</h1>
 <Aviso />
 
-<div class="toolbar">
-    <input @bind="_search" @bind:event="oninput" placeholder="Filtrar por nome" />
+<div class="toolbar filtros">
+    <input @bind="_search" @bind:event="oninput" placeholder="Pesquisar nome ou descrição" />
     <select @bind="_filterHotelId">
         <option value="0">Todos os hotéis</option>
         @foreach (var hotel in _hotels)
@@ -29,6 +29,26 @@
             <option value="@category.Id">@category.Name</option>
         }
     </select>
+    <select @bind="_filterModeId">
+        <option value="0">Todos os modos</option>
+        @foreach (var mode in _modes)
+        {
+            <option value="@mode.Id">@mode.Name</option>
+        }
+    </select>
+    <select @bind="_filterDisponibilidade">
+        <option value="">Qualquer disponibilização</option>
+        <option value="reserva">Disponíveis para reserva</option>
+        <option value="listagem">Só listagem (não reserváveis)</option>
+        <option value="oculto">Não listados no frontend</option>
+        <option value="semstock">Sem stock</option>
+    </select>
+    <select @bind="_filterEstado">
+        <option value="">Ativos e inativos</option>
+        <option value="ativo">Só ativos</option>
+        <option value="inativo">Só inativos</option>
+    </select>
+    <button class="btn" @onclick="LimparFiltros">Limpar filtros</button>
     <button class="btn btn-primary" @onclick="StartCreate">Novo alojamento</button>
 </div>
 
@@ -93,9 +113,7 @@
             <div class="form-group">
                 <label>Fotografia (.png, .jpg, máx. 500 KB)</label>
                 <InputFile OnChange="CarregarImagemAsync" accept=".png,.jpg,.jpeg" class="form-control" />
-                <img src="@Imagens.Src(_editing.Image, _editing.ImagePath)"
-                     alt="Pré-visualização"
-                     style="max-height: 80px; margin-top: 8px; border-radius: 4px; border: 1px solid #ddd;" />
+                <img src="@Imagens.Src(_editing.Image, _editing.ImagePath)" alt="Pré-visualização" class="preview" />
             </div>
         </div>
         <div class="form-group">
@@ -103,8 +121,8 @@
             <InputTextArea @bind-Value="_editing.Description" class="form-control" />
         </div>
         <div class="toolbar">
-            <label><InputCheckbox @bind-Value="_editing.IsListed" /> Listagem</label>
-            <label><InputCheckbox @bind-Value="_editing.IsAvailableForBooking" /> Disponível para reserva</label>
+            <label><InputCheckbox @bind-Value="_editing.IsListed" /> Visível no frontend (listado)</label>
+            <label><InputCheckbox @bind-Value="_editing.IsAvailableForBooking" /> Disponível para reserva online</label>
             <label><InputCheckbox @bind-Value="_editing.IsActive" /> Ativo</label>
             <button type="button" class="btn" @onclick="ApplyMarkup">Aplicar markup</button>
             <button type="submit" class="btn btn-primary">Guardar</button>
@@ -119,33 +137,36 @@
     <thead>
         <tr>
             <th>Foto</th>
-            <th>Nome</th>
-            <th>Hotel</th>
-            <th>Categoria</th>
-            <th>Stock</th>
-            <th>Preço final</th>
-            <th>Estado</th>
+            <th><Ordenavel Campo="name" Titulo="Nome" Estado="_ordem" Alterada="() => _page = 0" /></th>
+            <th><Ordenavel Campo="hotel" Titulo="Hotel" Estado="_ordem" Alterada="() => _page = 0" /></th>
+            <th><Ordenavel Campo="category" Titulo="Categoria" Estado="_ordem" Alterada="() => _page = 0" /></th>
+            <th><Ordenavel Campo="stock" Titulo="Stock" Estado="_ordem" Alterada="() => _page = 0" /></th>
+            <th class="num"><Ordenavel Campo="base" Titulo="Preço base" Estado="_ordem" Alterada="() => _page = 0" /></th>
+            <th class="num"><Ordenavel Campo="price" Titulo="Preço final" Estado="_ordem" Alterada="() => _page = 0" /></th>
+            <th><Ordenavel Campo="state" Titulo="Estado" Estado="_ordem" Alterada="() => _page = 0" /></th>
             <th></th>
         </tr>
     </thead>
     <tbody>
-        @foreach (var item in Paged())
+        @foreach (var item in Paginas.Pagina(Filtered(), _page, _pageSize))
         {
-            <tr>
-                <td>
-                    <img src="@Imagens.Src(item.Image, item.ImagePath)"
-                         alt="@item.Name"
-                         style="width: 64px; height: 48px; object-fit: cover; border-radius: 4px;" />
-                </td>
-                <td>@item.Name</td>
+            <tr class="@(item.IsActive ? null : "inativo")">
+                <td><img src="@Imagens.Src(item.Image, item.ImagePath)" alt="@item.Name" class="thumb" /></td>
+                <td>@item.Name<br /><small>@item.AvailabilityMode?.Name · @item.Capacity pax</small></td>
                 <td>@item.Hotel?.Name</td>
                 <td>@item.Category?.Name</td>
                 <td>@item.Stock</td>
-                <td>@item.FinalPrice.ToString("C")</td>
-                <td>@(item.IsActive ? "Ativo" : "Inativo")</td>
+                <td class="num">@item.BasePrice.ToString("C")</td>
+                <td class="num">@item.FinalPrice.ToString("C")</td>
+                <td>
+                    <span class="badge @(item.IsActive ? "ok" : "off")">@(item.IsActive ? "Ativo" : "Inativo")</span>
+                    <span class="badge @(item.IsListed ? "ok" : "off")">@(item.IsListed ? "Listado" : "Oculto")</span>
+                    <span class="badge @(item.IsAvailableForBooking ? "ok" : "warn")">@(item.IsAvailableForBooking ? "Reserva online" : "Só listagem")</span>
+                </td>
                 <td class="actions">
                     <button class="btn" @onclick="() => StartEdit(item)">Editar</button>
                     <button class="btn" @onclick="() => ToggleActiveAsync(item)">@(item.IsActive ? "Inativar" : "Ativar")</button>
+                    <button class="btn" @onclick="() => ToggleListedAsync(item)">@(item.IsListed ? "Ocultar" : "Listar")</button>
                     <button class="btn btn-danger" @onclick="() => DeleteAsync(item)">Apagar</button>
                 </td>
             </tr>
@@ -153,11 +174,7 @@
     </tbody>
 </table>
 
-<div class="toolbar">
-    <button class="btn" disabled="@(_page == 0)" @onclick="PreviousPage">Anterior</button>
-    <span>Página @(_page + 1) de @TotalPages()</span>
-    <button class="btn" disabled="@(_page >= TotalPages() - 1)" @onclick="NextPage">Seguinte</button>
-</div>
+<Paginacao @bind-Pagina="_page" @bind-Tamanho="_pageSize" TotalRegistos="Filtered().Count()" />
 
 @code {
     private List<Accommodation> _items = [];
@@ -168,9 +185,24 @@
     private string _search = string.Empty;
     private int _filterHotelId;
     private int _filterCategoryId;
+    private int _filterModeId;
+    private string _filterDisponibilidade = string.Empty;
+    private string _filterEstado = string.Empty;
     private decimal _markupPercent = AppConfig.DefaultMarkupPercent;
     private int _page;
-    private const int PageSize = 10;
+    private int _pageSize = 10;
+    private readonly Ordenacao _ordem = new("name");
+
+    private static readonly Dictionary<string, Func<Accommodation, object?>> Chaves = new()
+    {
+        ["name"] = x => x.Name,
+        ["hotel"] = x => x.Hotel?.Name,
+        ["category"] = x => x.Category?.Name,
+        ["stock"] = x => x.Stock,
+        ["base"] = x => x.BasePrice,
+        ["price"] = x => x.FinalPrice,
+        ["state"] = x => (x.IsActive ? 0 : 2) + (x.IsListed ? 0 : 1)
+    };
 
     protected override async Task OnInitializedAsync()
     {
@@ -198,7 +230,8 @@
         var query = _items.AsEnumerable();
         if (!string.IsNullOrWhiteSpace(_search))
         {
-            query = query.Where(x => x.Name.Contains(_search, StringComparison.OrdinalIgnoreCase));
+            query = query.Where(x => x.Name.Contains(_search, StringComparison.OrdinalIgnoreCase)
+                                     || (x.Description?.Contains(_search, StringComparison.OrdinalIgnoreCase) ?? false));
         }
 
         if (_filterHotelId > 0)
@@ -211,18 +244,37 @@
             query = query.Where(x => x.CategoryId == _filterCategoryId);
         }
 
-        return query;
+        if (_filterModeId > 0)
+        {
+            query = query.Where(x => x.AvailabilityModeId == _filterModeId);
+        }
+
+        query = _filterDisponibilidade switch
+        {
+            "reserva" => query.Where(x => x.IsListed && x.IsAvailableForBooking),
+            "listagem" => query.Where(x => x.IsListed && !x.IsAvailableForBooking),
+            "oculto" => query.Where(x => !x.IsListed),
+            "semstock" => query.Where(x => x.Stock == 0),
+            _ => query
+        };
+
+        query = _filterEstado switch
+        {
+            "ativo" => query.Where(x => x.IsActive),
+            "inativo" => query.Where(x => !x.IsActive),
+            _ => query
+        };
+
+        return _ordem.Aplicar(query, Chaves);
     }
 
-    private IEnumerable<Accommodation> Paged() =>
-        Filtered().Skip(_page * PageSize).Take(PageSize);
-
-    private int TotalPages() =>
-        Math.Max(1, (int)Math.Ceiling(Filtered().Count() / (double)PageSize));
-
-    private void PreviousPage() => _page = Math.Max(0, _page - 1);
-
-    private void NextPage() => _page = Math.Min(TotalPages() - 1, _page + 1);
+    private void LimparFiltros()
+    {
+        _search = string.Empty;
+        _filterHotelId = _filterCategoryId = _filterModeId = 0;
+        _filterDisponibilidade = _filterEstado = string.Empty;
+        _page = 0;
+    }
 
     private void StartCreate()
     {
@@ -267,11 +319,18 @@
     {
         if (_editing is null) return;
         _editing.FinalPrice = Math.Round(_editing.BasePrice * (1 + _markupPercent / 100m), 2);
+        if (_editing.FinalPrice < _editing.BasePrice) _editing.FinalPrice = _editing.BasePrice;
     }
 
     private async Task SaveAsync()
     {
         if (_editing is null) return;
+
+        if (_editing.FinalPrice < _editing.BasePrice)
+        {
+            Mensagens.Erro("O preço final não pode ser inferior ao preço base.");
+            return;
+        }
 
         try
         {
@@ -297,6 +356,19 @@
         if (entity is null) return;
         entity.IsActive = !entity.IsActive;
         await db.SaveChangesAsync();
+        Mensagens.Sucesso($"{entity.Name} foi {(entity.IsActive ? "ativado" : "inativado")}.");
+        await ReloadAsync();
+    }
+
+    // Colocar ou retirar o alojamento da listagem pública (frontend).
+    private async Task ToggleListedAsync(Accommodation item)
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var entity = await db.Accommodations.FindAsync(item.Id);
+        if (entity is null) return;
+        entity.IsListed = !entity.IsListed;
+        await db.SaveChangesAsync();
+        Mensagens.Sucesso(entity.IsListed ? $"{entity.Name} passou a estar visível no frontend." : $"{entity.Name} deixou de estar visível no frontend.");
         await ReloadAsync();
     }
 

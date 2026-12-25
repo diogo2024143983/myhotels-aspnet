@@ -9,6 +9,9 @@ public sealed class AccommodationDto
     public int Stock { get; set; }
     public decimal FinalPrice { get; set; }
     public string? ImagePath { get; set; }
+
+    /// <summary>Caminho relativo da imagem na API (ex.: api/Accommodations/3/imagem) ou null.</summary>
+    public string? ImageUrl { get; set; }
     public bool IsAvailableForBooking { get; set; }
     public int HotelId { get; set; }
     public string HotelName { get; set; } = string.Empty;

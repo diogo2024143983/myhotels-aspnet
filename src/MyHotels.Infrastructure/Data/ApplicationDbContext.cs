@@ -44,11 +44,12 @@ public sealed class ApplicationDbContext(DbContextOptions<ApplicationDbContext> 
         {
             t.HasCheckConstraint("CK_Accommodations_BasePrice", "[BasePrice] > 0");
             t.HasCheckConstraint("CK_Accommodations_FinalPrice", "[FinalPrice] > 0");
+            // Stock 0 num alojamento reservável é o estado normal de "esgotado" depois de vendas,
+            // por isso não há restrição "reservável => stock > 0" na BD (a regra fica na Gestão, ao editar).
             t.HasCheckConstraint("CK_Accommodations_Stock", "[Stock] >= 0");
-            t.HasCheckConstraint("CK_Accommodations_AvailableWithStock", "[IsAvailableForBooking] = 0 OR [Stock] > 0");
         });
 
-        // Configura��o das rela��es entre tabelas
+        // Configuração das relações entre tabelas
         builder.Entity<Accommodation>()
             .HasOne(item => item.Hotel)
             .WithMany(item => item.Accommodations)

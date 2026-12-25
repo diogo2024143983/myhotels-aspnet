@@ -6,11 +6,32 @@
 @using MyHotels.Infrastructure.Identity
 @inject UserManager<ApplicationUser> UserManager
 @inject AuthenticationStateProvider AuthenticationStateProvider
+@inject IMensagensService Mensagens
 @rendermode InteractiveServer
 
 <PageTitle>Funcionários</PageTitle>
 <h1>Gestão de funcionários</h1>
 
+<Aviso />
+
+<p class="info">Só administradores podem atribuir ou retirar o perfil Funcionário. Ninguém pode inativar o seu próprio registo nem retirar o seu próprio perfil.</p>
+
+<div class="panel">
+<h2>Atribuir perfil a um utilizador existente</h2>
+<div class="toolbar">
+    <select @bind="_promoverId">
+        <option value="">Escolha um utilizador…</option>
+        @foreach (var user in _candidatos)
+        {
+            <option value="@user.Id">@user.Email (@(user.DisplayName ?? "sem nome"))</option>
+        }
+    </select>
+    <button class="btn btn-primary" disabled="@string.IsNullOrEmpty(_promoverId)" @onclick="AssignRoleAsync">Atribuir perfil Funcionário</button>
+</div>
+</div>
+
+<div class="panel">
+<h2>Criar novo funcionário</h2>
 <EditForm Model="_createModel" OnValidSubmit="CreateAsync" FormName="create-staff">
     <DataAnnotationsValidator />
     <div class="form-grid">
@@ -27,30 +48,36 @@
             <InputText type="password" @bind-Value="_createModel.Password" class="form-control" />
         </div>
     </div>
+    <ValidationSummary />
     <button type="submit" class="btn btn-primary">Criar funcionário</button>
 </EditForm>
+</div>
 
-@if (!string.IsNullOrWhiteSpace(_message))
-{
-    <p class="info">@_message</p>
-}
+<div class="toolbar filtros">
+    <input @bind="_search" @bind:event="oninput" placeholder="Pesquisar nome ou email" />
+    <select @bind="_filterConta">
+        <option value="">Ativos e inativos</option>
+        <option value="ativa">Só ativos</option>
+        <option value="inativa">Só inativos</option>
+    </select>
+</div>
 
 <table class="table">
     <thead>
         <tr>
-            <th>Nome</th>
-            <th>Email</th>
-            <th>Estado</th>
+            <th><Ordenavel Campo="name" Titulo="Nome" Estado="_ordem" Alterada="() => _page = 0" /></th>
+            <th><Ordenavel Campo="email" Titulo="Email" Estado="_ordem" Alterada="() => _page = 0" /></th>
+            <th><Ordenavel Campo="state" Titulo="Estado" Estado="_ordem" Alterada="() => _page = 0" /></th>
             <th></th>
         </tr>
     </thead>
     <tbody>
-        @foreach (var user in _staff)
+        @foreach (var user in Paginas.Pagina(Filtered(), _page, _pageSize))
         {
-            <tr>
-                <td>@user.DisplayName</td>
+            <tr class="@(user.IsActive ? null : "inativo")">
+                <td>@user.DisplayName @(user.Id == _currentUserId ? "(eu)" : "")</td>
                 <td>@user.Email</td>
-                <td>@(user.IsActive ? "Ativo" : "Inativo")</td>
+                <td><span class="badge @(user.IsActive ? "ok" : "off")">@(user.IsActive ? "Ativo" : "Inativo")</span></td>
                 <td class="actions">
                     <button class="btn" disabled="@(user.Id == _currentUserId)" @onclick="() => ToggleActiveAsync(user)">
                         @(user.IsActive ? "Inativar" : "Ativar")
@@ -64,11 +91,45 @@
     </tbody>
 </table>
 
+<Paginacao @bind-Pagina="_page" @bind-Tamanho="_pageSize" TotalRegistos="Filtered().Count()" />
+
 @code {
     private List<ApplicationUser> _staff = [];
+    private List<ApplicationUser> _candidatos = [];
     private readonly CreateStaffModel _createModel = new();
-    private string? _message;
     private string? _currentUserId;
+    private string _promoverId = string.Empty;
+    private string _search = string.Empty;
+    private string _filterConta = string.Empty;
+    private int _page;
+    private int _pageSize = 10;
+    private readonly Ordenacao _ordem = new("name");
+
+    private static readonly Dictionary<string, Func<ApplicationUser, object?>> Chaves = new()
+    {
+        ["name"] = x => x.DisplayName,
+        ["email"] = x => x.Email,
+        ["state"] = x => x.IsActive ? 0 : 1
+    };
+
+    private IEnumerable<ApplicationUser> Filtered()
+    {
+        var query = _staff.AsEnumerable();
+        if (!string.IsNullOrWhiteSpace(_search))
+        {
+            query = query.Where(u => (u.DisplayName?.Contains(_search, StringComparison.OrdinalIgnoreCase) ?? false)
+                                     || (u.Email?.Contains(_search, StringComparison.OrdinalIgnoreCase) ?? false));
+        }
+
+        query = _filterConta switch
+        {
+            "ativa" => query.Where(u => u.IsActive),
+            "inativa" => query.Where(u => !u.IsActive),
+            _ => query
+        };
+
+        return _ordem.Aplicar(query, Chaves);
+    }
 
     protected override async Task OnInitializedAsync()
     {
@@ -81,6 +142,43 @@
     {
         var users = await UserManager.GetUsersInRoleAsync(AppRoles.Funcionario);
         _staff = users.OrderBy(x => x.Email).ToList();
+
+        // Candidatos: utilizadores que ainda não são funcionários nem administradores.
+        var admins = (await UserManager.GetUsersInRoleAsync(AppRoles.Administrador)).Select(u => u.Id).ToHashSet();
+        var staffIds = _staff.Select(u => u.Id).ToHashSet();
+        _candidatos = UserManager.Users
+            .AsEnumerable()
+            .Where(u => !staffIds.Contains(u.Id) && !admins.Contains(u.Id))
+            .OrderBy(u => u.Email)
+            .ToList();
+    }
+
+    private async Task AssignRoleAsync()
+    {
+        var user = await UserManager.FindByIdAsync(_promoverId);
+        if (user is null)
+        {
+            Mensagens.Erro("Utilizador não encontrado.");
+            return;
+        }
+
+        var result = await UserManager.AddToRoleAsync(user, AppRoles.Funcionario);
+        if (!result.Succeeded)
+        {
+            Mensagens.Erro(string.Join(" ", result.Errors.Select(e => e.Description)));
+            return;
+        }
+
+        // Um funcionário entra na Gestão: a conta tem de estar ativa.
+        if (!user.IsActive)
+        {
+            user.IsActive = true;
+            await UserManager.UpdateAsync(user);
+        }
+
+        _promoverId = string.Empty;
+        Mensagens.Sucesso($"{user.Email} passou a ter o perfil Funcionário.");
+        await ReloadAsync();
     }
 
     private async Task CreateAsync()
@@ -98,12 +196,12 @@
         var result = await UserManager.CreateAsync(user, _createModel.Password);
         if (!result.Succeeded)
         {
-            _message = string.Join("; ", result.Errors.Select(e => e.Description));
+            Mensagens.Erro(string.Join(" ", result.Errors.Select(e => e.Description)));
             return;
         }
 
         await UserManager.AddToRoleAsync(user, AppRoles.Funcionario);
-        _message = "Funcionário criado.";
+        Mensagens.Sucesso($"Funcionário {user.Email} criado.");
         _createModel.Email = string.Empty;
         _createModel.DisplayName = string.Empty;
         _createModel.Password = string.Empty;
@@ -114,12 +212,13 @@
     {
         if (user.Id == _currentUserId)
         {
-            _message = "Não pode desativar o seu próprio registo.";
+            Mensagens.Erro("Não pode desativar o seu próprio registo.");
             return;
         }
 
         user.IsActive = !user.IsActive;
         await UserManager.UpdateAsync(user);
+        Mensagens.Sucesso($"{user.Email} {(user.IsActive ? "ativado" : "inativado")}.");
         await ReloadAsync();
     }
 
@@ -127,12 +226,12 @@
     {
         if (user.Id == _currentUserId)
         {
-            _message = "Não pode remover o seu próprio perfil.";
+            Mensagens.Erro("Não pode remover o seu próprio perfil.");
             return;
         }
 
         await UserManager.RemoveFromRoleAsync(user, AppRoles.Funcionario);
-        _message = "Perfil de funcionário removido.";
+        Mensagens.Sucesso($"Perfil Funcionário retirado a {user.Email}.");
         await ReloadAsync();
     }
 

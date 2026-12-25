@@ -10,25 +10,25 @@ public sealed class Accommodation : IValidatableObject
     public int CategoryId { get; set; }
     public int AvailabilityModeId { get; set; }
 
-    [Required(ErrorMessage = "O nome do alojamento È obrigatorio")]
-    [StringLength(100, ErrorMessage = "O nome do alojamento È no maximo de 100 caracteres")]
+    [Required(ErrorMessage = "O nome do alojamento √© obrigat√≥rio")]
+    [StringLength(100, ErrorMessage = "O nome do alojamento √© no maximo de 100 caracteres")]
     public required string Name { get; set; }
 
-    [StringLength(200, ErrorMessage = "A descriÁ„o do alojamento È no maximo de 200 caracteres")]
+    [StringLength(200, ErrorMessage = "A descri√ß√£o do alojamento √© no maximo de 200 caracteres")]
     public string? Description { get; set; }
 
     [Range(1,20, ErrorMessage = "A capacidade do alojamento deve ser entre 1 e 20")]
     public int Capacity { get; set; }
 
-    [Range(0,9999, ErrorMessage = "O numero de unidade n„o pode ser negativo")]
+    [Range(0,9999, ErrorMessage = "O numero de unidade n√£o pode ser negativo")]
     public int Stock { get; set; }
 
     [Column(TypeName="decimal(10,2)")]
-    [Range(0.01,99999.99, ErrorMessage = "O preÁo base n„o pode ser negativo")]
+    [Range(0.01,99999.99, ErrorMessage = "O pre√ßo base n√£o pode ser negativo")]
     public decimal BasePrice { get; set; }
 
     [Column(TypeName = "decimal(10,2)")]
-    [Range(0.01, 9999999.99, ErrorMessage = "O preÁo final n„o pode ser negativo")]
+    [Range(0.01, 9999999.99, ErrorMessage = "O pre√ßo final n√£o pode ser negativo")]
     public decimal FinalPrice { get; set; }
 
     [StringLength(200)]
@@ -44,9 +44,11 @@ public sealed class Accommodation : IValidatableObject
 
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
     {
-        if (IsAvailableForBooking && Stock <= 0)
+        // Um alojamento novo s√≥ pode ser posto √† venda com unidades. Depois de vendas, stock 0 significa
+        // "esgotado" (o frontend deixa de permitir a reserva) e a edi√ß√£o n√£o √© bloqueada.
+        if (Id == 0 && IsAvailableForBooking && Stock <= 0)
         {
-            yield return new ValidationResult("Este alojamento n„o tem unidades disponiveis para reservar", [nameof(IsAvailableForBooking)]);
+            yield return new ValidationResult("Este alojamento n√£o tem unidades disponiveis para reservar", [nameof(IsAvailableForBooking)]);
         }
     }
 }

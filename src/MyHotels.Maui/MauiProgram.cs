@@ -1,6 +1,5 @@
-﻿using Microsoft.Extensions.Logging;
-using MyHotels.Shared.Data.Interfaces;
-using MyHotels.Shared.Data.Services;
+using Microsoft.Extensions.Logging;
+using MyHotels.Shared;
 
 namespace MyHotels.Maui;
 
@@ -17,22 +16,9 @@ public static class MauiProgram
             });
 
         builder.Services.AddMauiBlazorWebView();
-        builder.Services.AddScoped<CartState>();
-        builder.Services.AddScoped<ITokenStore, BrowserTokenStore>();
-        builder.Services.AddTransient<JwtAuthorizationHandler>();
-        builder.Services.AddHttpClient<ICatalogApi, CatalogApiService>(client =>
-        {
-            // Em desenvolvimento, substituir pelo Dev Tunnel da API.
-            client.BaseAddress = new Uri(
-                Environment.GetEnvironmentVariable("MYHOTELS_API_URL")
-                ?? "https://localhost:7280/");
-        }).AddHttpMessageHandler<JwtAuthorizationHandler>();
-        builder.Services.AddHttpClient<BookingApiService>(client =>
-        {
-            client.BaseAddress = new Uri(
-                Environment.GetEnvironmentVariable("MYHOTELS_API_URL")
-                ?? "https://localhost:7280/");
-        }).AddHttpMessageHandler<JwtAuthorizationHandler>();
+
+        // Mesmos serviços do frontend Web (registo comum em MyHotels.Shared).
+        builder.Services.AddMyHotelsFrontend(AppConfig.ApiBaseUrl);
 
 #if DEBUG
         builder.Services.AddBlazorWebViewDeveloperTools();

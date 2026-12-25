@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Text;
@@ -18,13 +19,16 @@ public sealed class AuthController(
 {
     public sealed record LoginRequest(string Email, string Password);
 
+    /// <summary>Dados pedidos no registo de um Cliente (ficam com estado Pendente).</summary>
     public sealed record RegisterClienteRequest(
-        string Email,
-        string Password,
-        string FirstName,
-        string LastName,
-        string? Nif,
-        string? Address);
+        [Required, EmailAddress] string Email,
+        [Required, MinLength(8)] string Password,
+        [Required, StringLength(50)] string FirstName,
+        [Required, StringLength(50)] string LastName,
+        [RegularExpression(@"^\d{9}$", ErrorMessage = "O NIF deve ter 9 dígitos.")] string? Nif,
+        [RegularExpression(@"^9\d{8}$", ErrorMessage = "O telemóvel deve ter 9 dígitos e começar por 9.")] string? Phone,
+        [RegularExpression(@"^\d{4}-\d{3}$", ErrorMessage = "O código postal deve estar no formato 1234-567.")] string? PostalCode,
+        [StringLength(200)] string? Address);
 
     public sealed record AuthResponse(string Token, DateTime ExpiresAtUtc, string Email, IEnumerable<string> Roles);
 
@@ -57,6 +61,13 @@ public sealed class AuthController(
             return Conflict(new { message = "Já existe um utilizador com este email." });
         }
 
+        long? nif = long.TryParse(request.Nif, out var nifVal) ? nifVal : null;
+        if (nif is not null
+            && new ValidarNIF().GetValidationResult(nif, new ValidationContext(request)) is { } erroNif)
+        {
+            return BadRequest(new { message = erroNif.ErrorMessage });
+        }
+
         var user = new ApplicationUser
         {
             UserName = request.Email,
@@ -65,7 +76,9 @@ public sealed class AuthController(
             FirstName = request.FirstName,
             LastName = request.LastName,
             DisplayName = $"{request.FirstName} {request.LastName}".Trim(),
-            Nif = long.TryParse(request.Nif, out var nifVal) ? nifVal : null,
+            Nif = nif,
+            PhoneNumberCustom = request.Phone,
+            PostalCode = request.PostalCode,
             Address = request.Address,
             IsActive = true,
             CustomerStatus = CustomerStatus.Pending
@@ -74,7 +87,7 @@ public sealed class AuthController(
         var result = await userManager.CreateAsync(user, request.Password);
         if (!result.Succeeded)
         {
-            return BadRequest(result.Errors);
+            return BadRequest(new { message = string.Join(" ", result.Errors.Select(e => e.Description)) });
         }
 
         await userManager.AddToRoleAsync(user, AppRoles.Cliente);

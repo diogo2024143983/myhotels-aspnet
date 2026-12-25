@@ -1,62 +1,75 @@
 # MyHotels
 
-Trabalho prático de Programação Web 2026/2027 — cadeia de hotéis e aparthotéis.
+Trabalho prático de Programação Web 2026/2027: plataforma para uma cadeia de hotéis e aparthotéis.
+
+- [Relatório (PDF)](docs/Relatorio_MyHotels.pdf) · [Word](docs/Relatorio_MyHotels.docx), com as regras de negócio e as credenciais
+- [Identificação do grupo e dados de acesso](docs/Identificacao_DiogoRibeiroCosta2024143983_RodrigoCravoPereira2024117439.pdf)
+- [Modelo Entidade-Relacionamento](docs/MER.md)
 
 ## Arquitetura
 
 | Projeto | Função |
 |---------|--------|
-| `MyHotels.Domain` | Entidades e roles de domínio |
-| `MyHotels.Infrastructure` | EF Core, Identity, LocalDB, seed (`Inicializacao`) |
-| `MyHotels.Shared` | RCL partilhada (UI + DTOs + serviços HTTP) |
-| `MyHotels.Frontend` | Frontend Web Blazor (consome a API) |
-| `MyHotels.Maui` | Frontend Hybrid (mesmo código RCL; Windows/Android/iOS/…) |
-| `MyHotels.Admin` | Gestão de alojamentos (acesso direto à BD) |
+| `MyHotels.Domain` | Entidades, regras de estado das reservas, perfis |
+| `MyHotels.Infrastructure` | EF Core, Identity, LocalDB, migrations, seed (`Inicializacao`), `RegrasReservas` |
+| `MyHotels.Shared` | RCL do frontend: páginas, componentes, DTOs, serviços HTTP e CSS único |
+| `MyHotels.Frontend` | Host Blazor Web do frontend (consome a API) |
+| `MyHotels.Maui` | Host Blazor Hybrid do mesmo frontend (Windows/Android/iOS/macOS) |
+| `MyHotels.Admin` | Gestão de Hotéis (acesso direto à BD) |
 | `MyHotels.Api` | API REST + Swagger + JWT |
 
-Admin e API usam a **mesma** base de dados LocalDB `MyHotels`. O frontend público fala **só** com a API (JWT).
+A Gestão e a API usam a **mesma** base de dados LocalDB `MyHotels`. O frontend fala **só** com a API (JWT).
 
 ## Requisitos
 
-- Visual Studio 2022 + workloads ASP.NET, .NET MAUI
-- .NET 8 (Admin/API/Frontend/Shared/Domain/Infrastructure)
-- SQL Server LocalDB
-- O projeto MAUI usa `net8.0-*`, conforme as fichas laboratoriais
+- Visual Studio 2022 com as workloads ASP.NET e .NET MAUI
+- .NET 8 e SQL Server LocalDB
 
 ## Credenciais de demonstração (seed)
 
-| Perfil | Email | Password |
-|--------|-------|----------|
-| Administrador | `admin@myhotels.local` | `Admin#2026!` |
-| Funcionário | `funcionario@myhotels.local` | `Staff#2026!` |
-| Cliente | `cliente@myhotels.local` | `Cliente#2026!` |
-| Fornecedor | `fornecedor@myhotels.local` | `Fornecedor#2026!` |
+| Perfil | Email | Password | Situação |
+|--------|-------|----------|----------|
+| Administrador | `admin@myhotels.local` | `Admin#2026!` | ativo |
+| Funcionário | `funcionario@myhotels.local` | `Staff#2026!` | ativo |
+| Funcionário | `funcionario.inativo@myhotels.local` | `Staff#2026!` | inativo |
+| Cliente | `cliente@myhotels.local` | `Cliente#2026!` | ativo, com reservas |
+| Cliente | `joao@myhotels.local` | `Cliente#2026!` | ativo, com reservas |
+| Cliente | `maria.pendente@myhotels.local` | `Cliente#2026!` | pendente |
+| Cliente | `rui.inativo@myhotels.local` | `Cliente#2026!` | inativo |
 
 ## Executar
 
-1. Abrir `MyHotels.slnx`
-2. Atualizar a BD (o arranque do Admin/API também executa `Migrate` + seed automaticamente):
+1. Abrir `MyHotels.slnx`.
+2. Arrancar em simultâneo `MyHotels.Api`, `MyHotels.Admin` e `MyHotels.Frontend` (perfil https).
+   O arranque da API/Gestão aplica as migrations e o seed. Em alternativa:
+   ```powershell
+   dotnet ef database update --project src\MyHotels.Infrastructure --startup-project src\MyHotels.Api
+   ```
+3. Endereços: API/Swagger `https://localhost:7280/swagger`, Gestão `https://localhost:7114`,
+   frontend `https://localhost:7275`.
+4. **Dev Tunnel** (outro dispositivo, emulador Android/iOS): no Visual Studio, *Dev Tunnels → Create a
+   Tunnel* (acesso público), executar a API e copiar o endereço `https://….devtunnels.ms/` para:
+   - Web: `ApiBaseUrl` em `src/MyHotels.Frontend/MyHotels.Frontend/appsettings.json`;
+   - MAUI: `ApiBaseUrl` em `src/MyHotels.Maui/AppConfig.cs`.
+
+Fluxo de demonstração: consultar a oferta sem login → preparar a reserva → registar um Cliente →
+ativá-lo na Gestão (Clientes) → entrar → reservar e pagar → na Gestão, confirmar a reserva e expedir
+os documentos → ver o histórico em *As minhas reservas*.
+
+## Base de dados para entrega
+
+Com a API e a Gestão paradas:
 
 ```powershell
-dotnet ef database update --project src\MyHotels.Infrastructure --startup-project src\MyHotels.Api
+powershell -ExecutionPolicy Bypass -File scripts\exportar-bd.ps1
 ```
 
-3. Arrancar em simultâneo: `MyHotels.Api`, `MyHotels.Admin`, `MyHotels.Frontend`
-4. Swagger: `https://localhost:7280/swagger`
-5. Para MAUI ↔ API em device/emulador, criar um **Dev Tunnel** para a API e definir a URL:
-
-```powershell
-$env:MYHOTELS_API_URL = "https://<tunnel>.devtunnels.ms/"
-```
-
-O frontend Web usa `ApiBaseUrl` em `src\MyHotels.Frontend\MyHotels.Frontend\appsettings.json`.
-
-O fluxo público completo é: consultar oferta sem login, criar conta de Cliente,
-aguardar ativação no Admin, iniciar sessão, selecionar alojamentos do mesmo hotel,
-criar a reserva, simular pagamento e consultar o histórico em `minhas-reservas`.
+Gera `entrega/BaseDados/` com `MyHotels.bak` e cópias de `MyHotels.mdf`/`MyHotels_log.ldf`.
 
 ## Alinhamento com as fichas
 
-- Ficha 2: RCL partilhada + Blazor Web + Blazor Hybrid (MAUI)
-- Fichas 3–5: Admin com Identity, entidades, migrations, seed, NavMenu e CRUD (categorias, modos, alojamentos/hotéis)
-- Enunciado TP: API JWT, roles, gestão de reservas/clientes, frontend com frisos de hotéis/categorias/alojamentos
+- Ficha 2: RCL partilhada + Blazor Web + Blazor Hybrid (MAUI).
+- Fichas 3–6: Gestão com Identity, entidades, migrations, seed, NavMenu, CRUD com filtros,
+  ordenação, paginação e imagens.
+- Fichas 7–8: API com Swagger e JWT, serviço de imagens (endereço da API + caminho), registo comum
+  dos serviços nos dois hosts (`AddMyHotelsFrontend`), loja com frisos e carrinho.

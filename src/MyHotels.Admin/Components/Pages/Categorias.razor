@@ -13,8 +13,13 @@
 
 <Aviso />
 
-<div class="toolbar">
-    <input @bind="_search" @bind:event="oninput" placeholder="Filtrar por nome" />
+<div class="toolbar filtros">
+    <input @bind="_search" @bind:event="oninput" placeholder="Pesquisar nome ou descrição" />
+    <select @bind="_filterEstado">
+        <option value="">Ativas e inativas</option>
+        <option value="ativo">Só ativas</option>
+        <option value="inativo">Só inativas</option>
+    </select>
     <button class="btn btn-primary" @onclick="StartCreate">Nova categoria</button>
 </div>
 
@@ -35,9 +40,7 @@
         <div class="form-group">
             <label>Fotografia (.png, .jpg, máx. 500 KB)</label>
             <InputFile OnChange="CarregarImagemAsync" accept=".png,.jpg,.jpeg" class="form-control" />
-            <img src="@Imagens.Src(_editing.Image, _editing.ImagePath)"
-                 alt="Pré-visualização"
-                 style="max-height: 80px; margin-top: 8px; border-radius: 4px; border: 1px solid #ddd;" />
+            <img src="@Imagens.Src(_editing.Image, _editing.ImagePath)" alt="Pré-visualização" class="preview" />
         </div>
         <label><InputCheckbox @bind-Value="_editing.IsActive" /> Ativa</label>
         <div class="toolbar">
@@ -51,24 +54,22 @@
     <thead>
         <tr>
             <th>Foto</th>
-            <th><button class="link-btn" @onclick='() => SortBy("name")'>Nome</button></th>
-            <th>Descrição</th>
-            <th>Estado</th>
+            <th><Ordenavel Campo="name" Titulo="Nome" Estado="_ordem" Alterada="() => _page = 0" /></th>
+            <th><Ordenavel Campo="description" Titulo="Descrição" Estado="_ordem" Alterada="() => _page = 0" /></th>
+            <th><Ordenavel Campo="count" Titulo="Alojamentos" Estado="_ordem" Alterada="() => _page = 0" /></th>
+            <th><Ordenavel Campo="state" Titulo="Estado" Estado="_ordem" Alterada="() => _page = 0" /></th>
             <th></th>
         </tr>
     </thead>
     <tbody>
-        @foreach (var item in Filtered())
+        @foreach (var item in Paginas.Pagina(Filtered(), _page, _pageSize))
         {
-            <tr>
-                <td>
-                    <img src="@Imagens.Src(item.Image, item.ImagePath)"
-                         alt="@item.Name"
-                         style="width: 64px; height: 48px; object-fit: cover; border-radius: 4px;" />
-                </td>
+            <tr class="@(item.IsActive ? null : "inativo")">
+                <td><img src="@Imagens.Src(item.Image, item.ImagePath)" alt="@item.Name" class="thumb" /></td>
                 <td>@item.Name</td>
                 <td>@item.Description</td>
-                <td>@(item.IsActive ? "Ativa" : "Inativa")</td>
+                <td>@Contagem(item.Id)</td>
+                <td><span class="badge @(item.IsActive ? "ok" : "off")">@(item.IsActive ? "Ativa" : "Inativa")</span></td>
                 <td class="actions">
                     <button class="btn" @onclick="() => StartEdit(item)">Editar</button>
                     <button class="btn" @onclick="() => ToggleActiveAsync(item)">@(item.IsActive ? "Inativar" : "Ativar")</button>
@@ -79,11 +80,25 @@
     </tbody>
 </table>
 
+<Paginacao @bind-Pagina="_page" @bind-Tamanho="_pageSize" TotalRegistos="Filtered().Count()" />
+
 @code {
     private List<AccommodationCategory> _items = [];
     private AccommodationCategory? _editing;
+    private Dictionary<int, int> _contagens = [];
     private string _search = string.Empty;
-    private string _sort = "name";
+    private string _filterEstado = string.Empty;
+    private int _page;
+    private int _pageSize = 10;
+    private readonly Ordenacao _ordem = new("name");
+
+    private Dictionary<string, Func<AccommodationCategory, object?>> Chaves => new()
+    {
+        ["name"] = x => x.Name,
+        ["description"] = x => x.Description,
+        ["count"] = x => Contagem(x.Id),
+        ["state"] = x => x.IsActive ? 0 : 1
+    };
 
     protected override async Task OnInitializedAsync() => await ReloadAsync();
 
@@ -94,22 +109,32 @@
             .AsNoTracking()
             .OrderBy(x => x.Name)
             .ToListAsync();
+        _contagens = await db.Accommodations
+            .GroupBy(x => x.CategoryId)
+            .Select(g => new { g.Key, Total = g.Count() })
+            .ToDictionaryAsync(x => x.Key, x => x.Total);
     }
+
+    private int Contagem(int categoryId) => _contagens.GetValueOrDefault(categoryId);
 
     private IEnumerable<AccommodationCategory> Filtered()
     {
         var query = _items.AsEnumerable();
         if (!string.IsNullOrWhiteSpace(_search))
         {
-            query = query.Where(x => x.Name.Contains(_search, StringComparison.OrdinalIgnoreCase));
+            query = query.Where(x => x.Name.Contains(_search, StringComparison.OrdinalIgnoreCase)
+                                     || (x.Description?.Contains(_search, StringComparison.OrdinalIgnoreCase) ?? false));
         }
 
-        return _sort == "name"
-            ? query.OrderBy(x => x.Name)
-            : query.OrderByDescending(x => x.Name);
-    }
+        query = _filterEstado switch
+        {
+            "ativo" => query.Where(x => x.IsActive),
+            "inativo" => query.Where(x => !x.IsActive),
+            _ => query
+        };
 
-    private void SortBy(string field) => _sort = field;
+        return _ordem.Aplicar(query, Chaves);
+    }
 
     private void StartCreate()
     {
@@ -182,6 +207,9 @@
         if (entity is null) return;
         entity.IsActive = !entity.IsActive;
         await db.SaveChangesAsync();
+        Mensagens.Sucesso(entity.IsActive
+            ? $"Categoria {entity.Name} ativada."
+            : $"Categoria {entity.Name} inativada: os seus alojamentos deixam de aparecer no frontend.");
         await ReloadAsync();
     }
 

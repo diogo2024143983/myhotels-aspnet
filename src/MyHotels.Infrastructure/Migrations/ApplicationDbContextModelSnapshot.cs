@@ -221,8 +221,6 @@ namespace MyHotels.Infrastructure.Migrations
 
                     b.ToTable("Accommodations", t =>
                         {
-                            t.HasCheckConstraint("CK_Accommodations_AvailableWithStock", "[IsAvailableForBooking] = 0 OR [Stock] > 0");
-
                             t.HasCheckConstraint("CK_Accommodations_BasePrice", "[BasePrice] > 0");
 
                             t.HasCheckConstraint("CK_Accommodations_FinalPrice", "[FinalPrice] > 0");
@@ -379,6 +377,9 @@ namespace MyHotels.Infrastructure.Migrations
 
                     b.Property<string>("Description")
                         .HasColumnType("nvarchar(max)");
+
+                    b.Property<byte[]>("Image")
+                        .HasColumnType("varbinary(max)");
 
                     b.Property<string>("ImagePath")
                         .HasColumnType("nvarchar(max)");

@@ -7,12 +7,12 @@ public sealed class AccommodationCategory
     public int Id { get; set; }
 
 
-    [Required(ErrorMessage = "O nome da categoria È obrigatprio")]
-    [StringLength(100, ErrorMessage = "O nome da categoria È no maximo de 100 caracteres")]
+    [Required(ErrorMessage = "O nome da categoria √© obrigat√≥rio")]
+    [StringLength(100, ErrorMessage = "O nome da categoria √© no maximo de 100 caracteres")]
     public required string Name { get; set; }
 
 
-    [StringLength(200, ErrorMessage = "A descriÁ„o da categoria È no maximo de 200 caracteres")]
+    [StringLength(200, ErrorMessage = "A descri√ß√£o da categoria √© no maximo de 200 caracteres")]
     public string? Description { get; set; }
 
 

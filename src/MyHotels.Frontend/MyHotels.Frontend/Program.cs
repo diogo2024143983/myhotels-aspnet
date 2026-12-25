@@ -1,6 +1,5 @@
-using MyHotels.Frontend.Components;
-using MyHotels.Shared.Data.Interfaces;
-using MyHotels.Shared.Data.Services;
+﻿using MyHotels.Frontend.Components;
+using MyHotels.Shared;
 using MyHotels.Shared.Pages;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -8,24 +7,9 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
 
-var apiBaseUrl = builder.Configuration["ApiBaseUrl"]
-    ?? "https://localhost:7280/";
-
-builder.Services.AddScoped<CartState>();
-builder.Services.AddScoped<ITokenStore, BrowserTokenStore>();
-builder.Services.AddTransient<JwtAuthorizationHandler>();
-builder.Services.AddHttpClient<ICatalogApi, CatalogApiService>(client =>
-{
-    client.BaseAddress = new Uri(apiBaseUrl);
-});
-builder.Services.AddHttpClient<BookingApiService>(client =>
-{
-    client.BaseAddress = new Uri(apiBaseUrl);
-}).AddHttpMessageHandler<JwtAuthorizationHandler>();
-builder.Services.AddHttpClient("MyHotels.Api", client =>
-{
-    client.BaseAddress = new Uri(apiBaseUrl);
-}).AddHttpMessageHandler<JwtAuthorizationHandler>();
+// Endereço da API (local ou Dev Tunnel), definido em appsettings.json.
+var apiBaseUrl = builder.Configuration["ApiBaseUrl"] ?? "https://localhost:7280/";
+builder.Services.AddMyHotelsFrontend(apiBaseUrl);
 
 var app = builder.Build();
 

@@ -8,6 +8,8 @@ public sealed record RegisterCustomerRequest(
     string FirstName,
     string LastName,
     string? Nif,
+    string? Phone,
+    string? PostalCode,
     string? Address);
 
 public sealed record AuthResponse(
@@ -31,9 +33,36 @@ public sealed record BookingSummaryDto(
     decimal Total,
     DateTime CreatedAtUtc,
     bool DocumentsExpedited,
-    IReadOnlyList<BookingItemSummaryDto> Items);
+    string HotelName,
+    IReadOnlyList<BookingItemSummaryDto> Items)
+{
+    public int Nights => CheckOut.DayNumber - CheckIn.DayNumber;
+
+    /// <summary>Estado em português para mostrar ao cliente.</summary>
+    public string StatusLabel => Status switch
+    {
+        "Pending" => "Pendente (por pagar)",
+        "Paid" => "Paga (a aguardar confirmação)",
+        "Confirmed" => "Confirmada",
+        "Rejected" => "Rejeitada",
+        "Cancelled" => "Cancelada",
+        _ => Status
+    };
+
+    public bool CanPay => Status == "Pending";
+
+    public bool CanCancel => Status is "Pending" or "Paid"
+                             && CheckIn > DateOnly.FromDateTime(DateTime.Today);
+}
 
 public sealed record BookingItemSummaryDto(
     int AccommodationId,
+    string AccommodationName,
     int Quantity,
     decimal UnitPrice);
+
+/// <summary>Resultado de uma chamada à API: valor ou mensagem de erro.</summary>
+public sealed record ApiResult<T>(T? Value, string? Error)
+{
+    public bool Ok => Error is null;
+}

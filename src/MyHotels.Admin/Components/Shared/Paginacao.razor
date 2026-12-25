@@ -1,0 +1,42 @@
+@using MyHotels.Admin.Helpers
+<div class="toolbar paginacao">
+    <button class="btn" disabled="@(Pagina == 0)" @onclick="() => IrAsync(Pagina - 1)">Anterior</button>
+    <span>Página @(Pagina + 1) de @TotalPaginas · @TotalRegistos registo(s)</span>
+    <button class="btn" disabled="@(Pagina >= TotalPaginas - 1)" @onclick="() => IrAsync(Pagina + 1)">Seguinte</button>
+    <select @bind="TamanhoAtual" @bind:after="MudarTamanhoAsync" aria-label="Registos por página">
+        @foreach (var t in new[] { 5, 10, 20, 50 })
+        {
+            <option value="@t">@t por página</option>
+        }
+    </select>
+</div>
+
+@code {
+    [Parameter] public int Pagina { get; set; }
+    [Parameter] public EventCallback<int> PaginaChanged { get; set; }
+    [Parameter] public int Tamanho { get; set; } = 10;
+    [Parameter] public EventCallback<int> TamanhoChanged { get; set; }
+    [Parameter] public int TotalRegistos { get; set; }
+
+    private int TamanhoAtual { get; set; }
+    private int TotalPaginas => Paginas.Total(TotalRegistos, Tamanho);
+
+    protected override void OnParametersSet()
+    {
+        TamanhoAtual = Tamanho;
+
+        // Se os filtros reduzirem os resultados, não ficar numa página que já não existe.
+        if (Pagina > TotalPaginas - 1)
+        {
+            _ = PaginaChanged.InvokeAsync(TotalPaginas - 1);
+        }
+    }
+
+    private Task IrAsync(int pagina) => PaginaChanged.InvokeAsync(Math.Clamp(pagina, 0, TotalPaginas - 1));
+
+    private async Task MudarTamanhoAsync()
+    {
+        await TamanhoChanged.InvokeAsync(TamanhoAtual);
+        await PaginaChanged.InvokeAsync(0);
+    }
+}

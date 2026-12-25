@@ -1,13 +1,26 @@
-﻿@page "/"
+@page "/"
 @attribute [Authorize(Policy = "Staff")]
+@using Microsoft.EntityFrameworkCore
+@using MyHotels.Infrastructure.Data
+@inject IDbContextFactory<ApplicationDbContext> DbFactory
+@rendermode InteractiveServer
 
 <PageTitle>MyHotels Admin</PageTitle>
 
-<h1>Gestão de Alojamentos</h1>
+<h1>Gestão de Hotéis</h1>
 <p>
     Área reservada a administradores e funcionários da cadeia MyHotels.
-    Utilize o menu para gerir hotéis, categorias, modos de disponibilização, alojamentos e reservas.
+    Utilize o menu para gerir hotéis, categorias, modos de disponibilização, alojamentos, reservas, pagamentos e clientes.
 </p>
+
+<h2>Tarefas pendentes</h2>
+<div class="kpis">
+    <a class="kpi" href="clientes"><strong>@_clientesPendentes</strong><span>Clientes por ativar</span></a>
+    <a class="kpi" href="pagamentos"><strong>@_reservasPendentes</strong><span>Reservas por pagar</span></a>
+    <a class="kpi" href="reservas"><strong>@_reservasPagas</strong><span>Reservas pagas por confirmar</span></a>
+    <a class="kpi" href="reservas"><strong>@_documentos</strong><span>Documentos por expedir</span></a>
+    <a class="kpi" href="alojamentos"><strong>@_semStock</strong><span>Alojamentos reserváveis sem stock</span></a>
+</div>
 
 <div class="admin-home-grid">
     <a class="admin-home-card" href="hoteis">Hotéis</a>
@@ -15,5 +28,27 @@
     <a class="admin-home-card" href="modos">Modos</a>
     <a class="admin-home-card" href="alojamentos">Alojamentos</a>
     <a class="admin-home-card" href="reservas">Reservas</a>
+    <a class="admin-home-card" href="pagamentos">Pagamentos</a>
     <a class="admin-home-card" href="clientes">Clientes</a>
 </div>
+
+@code {
+    private int _clientesPendentes;
+    private int _reservasPendentes;
+    private int _reservasPagas;
+    private int _documentos;
+    private int _semStock;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var clienteRoleId = await db.Roles.Where(r => r.Name == AppRoles.Cliente).Select(r => r.Id).FirstOrDefaultAsync();
+        _clientesPendentes = await db.Users.CountAsync(u =>
+            u.IsActive && u.CustomerStatus == CustomerStatus.Pending
+            && db.UserRoles.Any(ur => ur.UserId == u.Id && ur.RoleId == clienteRoleId));
+        _reservasPendentes = await db.Bookings.CountAsync(b => b.Status == BookingStatus.Pending);
+        _reservasPagas = await db.Bookings.CountAsync(b => b.Status == BookingStatus.Paid);
+        _documentos = await db.Bookings.CountAsync(b => b.Status == BookingStatus.Confirmed && !b.DocumentsExpedited);
+        _semStock = await db.Accommodations.CountAsync(a => a.IsActive && a.IsAvailableForBooking && a.Stock == 0);
+    }
+}

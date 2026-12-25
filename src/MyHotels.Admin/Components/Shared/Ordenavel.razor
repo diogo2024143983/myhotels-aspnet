@@ -1,0 +1,19 @@
+@using MyHotels.Admin.Helpers
+@* Cabeçalho de coluna que ordena a listagem; clicar outra vez inverte o sentido. *@
+<button type="button" class="link-btn @(Estado.Campo == Campo ? "ativo" : null)" @onclick="ClicarAsync">
+    @Titulo
+    <span aria-hidden="true">@(Estado.Campo != Campo ? "↕" : Estado.Descendente ? "▼" : "▲")</span>
+</button>
+
+@code {
+    [Parameter, EditorRequired] public string Campo { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public string Titulo { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public Ordenacao Estado { get; set; } = default!;
+    [Parameter] public EventCallback Alterada { get; set; }
+
+    private async Task ClicarAsync()
+    {
+        Estado.Alternar(Campo);
+        await Alterada.InvokeAsync();
+    }
+}

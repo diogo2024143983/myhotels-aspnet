@@ -1,63 +1,149 @@
 @page "/minhas-reservas"
-@using MyHotels.Shared.Data.DTO
-@using MyHotels.Shared.Data.Services
 @inject BookingApiService Bookings
-@inject ITokenStore TokenStore
+@inject SessaoCliente Sessao
+@inject NavigationManager Navigation
+
+<PageTitle>As minhas reservas</PageTitle>
 
 <section class="mh-details">
     <h1>As minhas reservas</h1>
+
+    @if (_nova is not null)
+    {
+        <p class="mh-success">Reserva #@_nova criada e paga. Vai receber os documentos assim que for confirmada pelo hotel.</p>
+    }
+    @if (!string.IsNullOrWhiteSpace(_message))
+    {
+        <p class="mh-error">@_message</p>
+    }
+
     @if (_loading)
     {
         <p>A carregar reservas...</p>
     }
-    else if (!string.IsNullOrWhiteSpace(_message))
+    else if (!_autenticado)
     {
-        <p class="mh-error">@_message</p>
+        <p>Inicie sessão para consultar o histórico.</p>
+        <a class="mh-btn" href="conta/login?returnUrl=minhas-reservas">Entrar</a>
     }
     else if (_items.Count == 0)
     {
-        <p>Ainda não existem reservas.</p>
+        <p class="mh-empty">Ainda não existem reservas.</p>
     }
     else
     {
-        @foreach (var booking in _items)
-        {
-            <article class="mh-card">
-                <h2>Reserva #@booking.Id</h2>
-                <p>@booking.CheckIn.ToString("dd/MM/yyyy") - @booking.CheckOut.ToString("dd/MM/yyyy")</p>
-                <p>Estado: <strong>@booking.Status</strong></p>
-                <p>Total: <strong>@booking.Total.ToString("C")</strong></p>
-                <p>@(booking.DocumentsExpedited ? "Documentos expedidos." : "Documentos em preparação.")</p>
-            </article>
-        }
+        <div class="mh-bookings">
+            @foreach (var booking in _items)
+            {
+                <article class="mh-card mh-booking">
+                    <header>
+                        <h2>Reserva #@booking.Id</h2>
+                        <span class="mh-status @booking.Status.ToLowerInvariant()">@booking.StatusLabel</span>
+                    </header>
+                    <p class="mh-meta">
+                        @booking.HotelName · @booking.CheckIn.ToString("dd/MM/yyyy") → @booking.CheckOut.ToString("dd/MM/yyyy")
+                        (@booking.Nights noite(s)) · feita em @booking.CreatedAtUtc.ToLocalTime().ToString("dd/MM/yyyy HH:mm")
+                    </p>
+                    <table class="mh-table">
+                        <thead><tr><th>Alojamento</th><th>Unidades</th><th class="num">Preço / noite</th><th class="num">Subtotal</th></tr></thead>
+                        <tbody>
+                            @foreach (var item in booking.Items)
+                            {
+                                <tr>
+                                    <td>@item.AccommodationName</td>
+                                    <td>@item.Quantity</td>
+                                    <td class="num">@item.UnitPrice.ToString("C")</td>
+                                    <td class="num">@((item.UnitPrice * item.Quantity * booking.Nights).ToString("C"))</td>
+                                </tr>
+                            }
+                        </tbody>
+                        <tfoot><tr><td colspan="3"><strong>Total</strong></td><td class="num"><strong>@booking.Total.ToString("C")</strong></td></tr></tfoot>
+                    </table>
+                    <p class="mh-meta">@(booking.DocumentsExpedited ? "📄 Documentos de reserva enviados." : "Documentos ainda não enviados.")</p>
+                    <div class="mh-card-actions">
+                        @if (booking.CanPay)
+                        {
+                            <button class="mh-btn" disabled="@_busy" @onclick="() => PayAsync(booking.Id)">Pagar @booking.Total.ToString("C")</button>
+                        }
+                        @if (booking.CanCancel)
+                        {
+                            <button class="mh-btn secondary" disabled="@_busy" @onclick="() => CancelAsync(booking.Id)">Cancelar reserva</button>
+                        }
+                    </div>
+                </article>
+            }
+        </div>
     }
 </section>
 
 @code {
+    [SupplyParameterFromQuery] public int? Nova { get; set; }
+    [SupplyParameterFromQuery] public string? Erro { get; set; }
+
     private IReadOnlyList<BookingSummaryDto> _items = [];
     private string? _message;
     private bool _loading = true;
+    private bool _autenticado;
+    private bool _busy;
+    private int? _nova;
 
-    protected override async Task OnInitializedAsync()
+    protected override void OnParametersSet()
     {
-        if (string.IsNullOrWhiteSpace(await TokenStore.GetAsync()))
+        _nova = Nova;
+        _message = Erro;
+    }
+
+    // O token é lido do dispositivo (JS interop), por isso só depois do primeiro render.
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+
+        _autenticado = await Sessao.CarregarAsync();
+        if (_autenticado)
         {
-            _message = "Inicie sessão para consultar o histórico.";
-            _loading = false;
-            return;
+            await LoadAsync();
         }
 
+        _loading = false;
+        StateHasChanged();
+    }
+
+    private async Task LoadAsync()
+    {
         try
         {
-            _items = await Bookings.GetMineAsync();
+            var result = await Bookings.GetMineAsync();
+            _items = result.Value ?? [];
+            _message = result.Error ?? _message;
         }
-        catch (HttpRequestException)
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {
             _message = "Não foi possível carregar o histórico de reservas.";
         }
+    }
+
+    private async Task PayAsync(int id) => await RunAsync(() => Bookings.PayAsync(id));
+
+    private async Task CancelAsync(int id) => await RunAsync(() => Bookings.CancelAsync(id));
+
+    private async Task RunAsync(Func<Task<ApiResult<bool>>> action)
+    {
+        _busy = true;
+        _nova = null;
+        _message = null;
+        try
+        {
+            var result = await action();
+            await LoadAsync();
+            _message = result.Error ?? _message;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        {
+            _message = "Não foi possível contactar a API.";
+        }
         finally
         {
-            _loading = false;
+            _busy = false;
         }
     }
 }

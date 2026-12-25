@@ -1,15 +1,11 @@
-﻿@inject IMensagensService Mensagens
+@inject IMensagensService Mensagens
+@implements IDisposable
 
 @if (_mensagem is not null)
 {
-    <div style="@EstiloCaixa(_mensagem.Sucesso)" role="alert">
+    <div class="aviso @(_mensagem.Sucesso ? "sucesso" : "erro")" role="alert">
         <span>@_mensagem.Texto</span>
-        <button type="button"
-                @onclick="Fechar"
-                aria-label="Fechar"
-                style="background: transparent; border: none; font-size: 1.1rem; font-weight: bold; cursor: pointer; color: inherit;">
-            ×
-        </button>
+        <button type="button" @onclick="Fechar" aria-label="Fechar">×</button>
     </div>
 }
 
@@ -22,24 +18,24 @@
     protected override void OnInitialized()
     {
         _mensagem = Mensagens.Retira();
+        Mensagens.Alterada += OnAlterada;
     }
 
     protected override void OnParametersSet()
     {
-        var pendente = Mensagens.Retira();
-        if (pendente is not null)
-        {
-            _mensagem = pendente;
-        }
-        else if (!string.IsNullOrWhiteSpace(Erro))
+        if (_mensagem is null && !string.IsNullOrWhiteSpace(Erro))
         {
             _mensagem = new Mensagem(Erro, false);
         }
     }
 
+    private void OnAlterada()
+    {
+        _mensagem = Mensagens.Retira() ?? _mensagem;
+        InvokeAsync(StateHasChanged);
+    }
+
     private void Fechar() => _mensagem = null;
 
-    private static string EstiloCaixa(bool sucesso) => sucesso
-        ? "display: flex; justify-content: space-between; align-items: center; padding: 0.75rem 1rem; margin-bottom: 1rem; border-radius: 0.35rem; background-color: #d1fae5; color: #065f46; border: 1px solid #6ee7b7;"
-        : "display: flex; justify-content: space-between; align-items: center; padding: 0.75rem 1rem; margin-bottom: 1rem; border-radius: 0.35rem; background-color: #fee2e2; color: #991b1b; border: 1px solid #fca5a5;";
+    public void Dispose() => Mensagens.Alterada -= OnAlterada;
 }

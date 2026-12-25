@@ -19,14 +19,14 @@ public sealed class ApplicationUser : IdentityUser
 
     
 
-    [ValidarNIF(ErrorMessage = "O NIF inserido È inv·lido.")]
+    [ValidarNIF(ErrorMessage = "O NIF inserido √© inv√°lido.")]
     public long? Nif { get; set; }
 
-    [RegularExpression(@"^9\d{8}$", ErrorMessage = "O n˙mero de telemÛvel deve ter 9 dÌgitos e comeÁar por '9'.")]
+    [RegularExpression(@"^9\d{8}$", ErrorMessage = "O n√∫mero de telem√≥vel deve ter 9 d√≠gitos e come√ßar por '9'.")]
     public string? PhoneNumberCustom { get; set; }
 
 
-    [RegularExpression(@"^\d{4}-\d{3}$", ErrorMessage = "O cÛdigo postal deve estar no formato '1234-567'.")]
+    [RegularExpression(@"^\d{4}-\d{3}$", ErrorMessage = "O c√≥digo postal deve estar no formato '1234-567'.")]
     public String? PostalCode { get; set; }
 
     public string? Address { get; set; }
@@ -46,12 +46,12 @@ public class ValidarNIF : ValidationAttribute
 
         if (value is not long nif || nif.ToString().Length != 9)
         {
-            return new ValidationResult("O NIF deve ter exatamente 9 dÌgitos.");
+            return new ValidationResult("O NIF deve ter exatamente 9 d√≠gitos.");
         }
 
         if (!IsValid(nif))
         {
-            return new ValidationResult("O NIF n„o È v·lido.");
+            return new ValidationResult("O NIF n√£o √© v√°lido.");
         }
 
         return ValidationResult.Success;

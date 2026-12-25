@@ -1,13 +1,17 @@
 @page "/conta/logout"
-@inject ITokenStore TokenStore
+@inject SessaoCliente Sessao
+@inject CartState Cart
 @inject NavigationManager Navigation
 
-<p>A terminar sessão...</p>
+<p class="mh-details">A terminar sessão...</p>
 
 @code {
-    protected override async Task OnInitializedAsync()
+    // Usa JS interop (localStorage), por isso só depois do primeiro render.
+    protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        await TokenStore.ClearAsync();
-        Navigation.NavigateTo("/", forceLoad: true);
+        if (!firstRender) return;
+        await Sessao.TerminarAsync();
+        Cart.Clear();
+        Navigation.NavigateTo("");
     }
 }

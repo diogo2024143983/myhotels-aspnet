@@ -12,8 +12,13 @@
 
 <Aviso />
 
-<div class="toolbar">
-    <input @bind="_search" @bind:event="oninput" placeholder="Filtrar por nome" />
+<div class="toolbar filtros">
+    <input @bind="_search" @bind:event="oninput" placeholder="Pesquisar nome ou descrição" />
+    <select @bind="_filterEstado">
+        <option value="">Ativos e inativos</option>
+        <option value="ativo">Só ativos</option>
+        <option value="inativo">Só inativos</option>
+    </select>
     <button class="btn btn-primary" @onclick="StartCreate">Novo modo</button>
 </div>
 
@@ -42,19 +47,21 @@
 <table class="table">
     <thead>
         <tr>
-            <th>Nome</th>
-            <th>Descrição</th>
-            <th>Estado</th>
+            <th><Ordenavel Campo="name" Titulo="Nome" Estado="_ordem" Alterada="() => _page = 0" /></th>
+            <th><Ordenavel Campo="description" Titulo="Descrição" Estado="_ordem" Alterada="() => _page = 0" /></th>
+            <th><Ordenavel Campo="count" Titulo="Alojamentos" Estado="_ordem" Alterada="() => _page = 0" /></th>
+            <th><Ordenavel Campo="state" Titulo="Estado" Estado="_ordem" Alterada="() => _page = 0" /></th>
             <th></th>
         </tr>
     </thead>
     <tbody>
-        @foreach (var item in Filtered())
+        @foreach (var item in Paginas.Pagina(Filtered(), _page, _pageSize))
         {
-            <tr>
+            <tr class="@(item.IsActive ? null : "inativo")">
                 <td>@item.Name</td>
                 <td>@item.Description</td>
-                <td>@(item.IsActive ? "Ativo" : "Inativo")</td>
+                <td>@Contagem(item.Id)</td>
+                <td><span class="badge @(item.IsActive ? "ok" : "off")">@(item.IsActive ? "Ativo" : "Inativo")</span></td>
                 <td class="actions">
                     <button class="btn" @onclick="() => StartEdit(item)">Editar</button>
                     <button class="btn" @onclick="() => ToggleActiveAsync(item)">@(item.IsActive ? "Inativar" : "Ativar")</button>
@@ -65,10 +72,25 @@
     </tbody>
 </table>
 
+<Paginacao @bind-Pagina="_page" @bind-Tamanho="_pageSize" TotalRegistos="Filtered().Count()" />
+
 @code {
     private List<AvailabilityMode> _items = [];
     private AvailabilityMode? _editing;
+    private Dictionary<int, int> _contagens = [];
     private string _search = string.Empty;
+    private string _filterEstado = string.Empty;
+    private int _page;
+    private int _pageSize = 10;
+    private readonly Ordenacao _ordem = new("name");
+
+    private Dictionary<string, Func<AvailabilityMode, object?>> Chaves => new()
+    {
+        ["name"] = x => x.Name,
+        ["description"] = x => x.Description,
+        ["count"] = x => Contagem(x.Id),
+        ["state"] = x => x.IsActive ? 0 : 1
+    };
 
     protected override async Task OnInitializedAsync() => await ReloadAsync();
 
@@ -76,12 +98,32 @@
     {
         await using var db = await DbFactory.CreateDbContextAsync();
         _items = await db.AvailabilityModes.AsNoTracking().OrderBy(x => x.Name).ToListAsync();
+        _contagens = await db.Accommodations
+            .GroupBy(x => x.AvailabilityModeId)
+            .Select(g => new { g.Key, Total = g.Count() })
+            .ToDictionaryAsync(x => x.Key, x => x.Total);
     }
 
-    private IEnumerable<AvailabilityMode> Filtered() =>
-        string.IsNullOrWhiteSpace(_search)
-            ? _items
-            : _items.Where(x => x.Name.Contains(_search, StringComparison.OrdinalIgnoreCase));
+    private int Contagem(int modeId) => _contagens.GetValueOrDefault(modeId);
+
+    private IEnumerable<AvailabilityMode> Filtered()
+    {
+        var query = _items.AsEnumerable();
+        if (!string.IsNullOrWhiteSpace(_search))
+        {
+            query = query.Where(x => x.Name.Contains(_search, StringComparison.OrdinalIgnoreCase)
+                                     || (x.Description?.Contains(_search, StringComparison.OrdinalIgnoreCase) ?? false));
+        }
+
+        query = _filterEstado switch
+        {
+            "ativo" => query.Where(x => x.IsActive),
+            "inativo" => query.Where(x => !x.IsActive),
+            _ => query
+        };
+
+        return _ordem.Aplicar(query, Chaves);
+    }
 
     private void StartCreate() => _editing = new AvailabilityMode { Name = string.Empty, IsActive = true };
 
@@ -126,6 +168,7 @@
         if (entity is null) return;
         entity.IsActive = !entity.IsActive;
         await db.SaveChangesAsync();
+        Mensagens.Sucesso($"Modo {entity.Name} {(entity.IsActive ? "ativado" : "inativado")}.");
         await ReloadAsync();
     }
 

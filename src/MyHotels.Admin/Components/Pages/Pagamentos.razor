@@ -1,0 +1,174 @@
+@page "/pagamentos"
+@attribute [Authorize(Policy = "Staff")]
+@using Microsoft.EntityFrameworkCore
+@using MyHotels.Infrastructure.Data
+@using MyHotels.Infrastructure.Reservas
+@inject IDbContextFactory<ApplicationDbContext> DbFactory
+@inject IMensagensService Mensagens
+@rendermode InteractiveServer
+
+<PageTitle>Pagamentos</PageTitle>
+<h1>Pagamentos</h1>
+
+<Aviso />
+
+<p class="info">O pagamento é simulado. Uma reserva fica paga quando o cliente paga no frontend ou quando um funcionário regista aqui o pagamento (por exemplo, ao balcão).</p>
+
+<div class="kpis">
+    <div class="kpi"><strong>@Recebido.ToString("C")</strong><span>Recebido (reservas pagas e confirmadas)</span></div>
+    <div class="kpi"><strong>@PorReceber.ToString("C")</strong><span>Por receber (@_pendentes.Count reserva(s) pendente(s))</span></div>
+    <div class="kpi"><strong>@_pagas.Count</strong><span>Pagamentos registados</span></div>
+</div>
+
+<div class="panel">
+    <h2>Pagamentos pendentes</h2>
+    @if (_pendentes.Count == 0)
+    {
+        <p>Não há reservas por pagar.</p>
+    }
+    else
+    {
+        <table class="table">
+            <thead><tr><th>Reserva</th><th>Cliente</th><th>Hotel</th><th>Check-in</th><th class="num">Valor</th><th></th></tr></thead>
+            <tbody>
+                @foreach (var booking in _pendentes)
+                {
+                    <tr>
+                        <td>#@booking.Id</td>
+                        <td>@Cliente(booking.CustomerId)</td>
+                        <td>@Hotel(booking)</td>
+                        <td>@booking.CheckIn.ToString("dd/MM/yyyy")</td>
+                        <td class="num">@booking.Total.ToString("C")</td>
+                        <td><button class="btn btn-primary" @onclick="() => RegistarAsync(booking.Id)">Registar pagamento</button></td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+</div>
+
+<div class="panel">
+    <h2>Receita por hotel</h2>
+    <table class="table">
+        <thead><tr><th>Hotel</th><th>Reservas pagas</th><th class="num">Valor</th></tr></thead>
+        <tbody>
+            @foreach (var grupo in _pagas.GroupBy(Hotel).OrderByDescending(g => g.Sum(b => b.Total)))
+            {
+                <tr><td>@grupo.Key</td><td>@grupo.Count()</td><td class="num">@grupo.Sum(b => b.Total).ToString("C")</td></tr>
+            }
+        </tbody>
+    </table>
+</div>
+
+<div class="panel">
+    <h2>Pagamentos registados</h2>
+    <div class="toolbar filtros">
+        <select @bind="_hotelFilter">
+            <option value="">Todos os hotéis</option>
+            @foreach (var nome in _pagas.Select(Hotel).Distinct().Order())
+            {
+                <option value="@nome">@nome</option>
+            }
+        </select>
+    </div>
+    <table class="table">
+        <thead>
+            <tr>
+                <th><Ordenavel Campo="id" Titulo="Reserva" Estado="_ordem" Alterada="() => _page = 0" /></th>
+                <th><Ordenavel Campo="customer" Titulo="Cliente" Estado="_ordem" Alterada="() => _page = 0" /></th>
+                <th>Hotel</th>
+                <th><Ordenavel Campo="checkin" Titulo="Estadia" Estado="_ordem" Alterada="() => _page = 0" /></th>
+                <th>Estado</th>
+                <th class="num"><Ordenavel Campo="total" Titulo="Valor" Estado="_ordem" Alterada="() => _page = 0" /></th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var booking in Paginas.Pagina(Pagas(), _page, _pageSize))
+            {
+                <tr>
+                    <td>#@booking.Id</td>
+                    <td>@Cliente(booking.CustomerId)</td>
+                    <td>@Hotel(booking)</td>
+                    <td>@booking.CheckIn.ToString("dd/MM/yyyy") → @booking.CheckOut.ToString("dd/MM/yyyy")</td>
+                    <td><span class="badge @booking.Status.ToString().ToLowerInvariant()">@booking.Status.Descricao()</span></td>
+                    <td class="num">@booking.Total.ToString("C")</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+    <Paginacao @bind-Pagina="_page" @bind-Tamanho="_pageSize" TotalRegistos="Pagas().Count()" />
+</div>
+
+@code {
+    private List<Booking> _pagas = [];
+    private List<Booking> _pendentes = [];
+    private Dictionary<string, string> _clientes = new();
+    private string _hotelFilter = string.Empty;
+    private int _page;
+    private int _pageSize = 10;
+    private readonly Ordenacao _ordem = new("id", descendente: true);
+
+    private decimal Recebido => _pagas.Sum(b => b.Total);
+    private decimal PorReceber => _pendentes.Sum(b => b.Total);
+
+    private Dictionary<string, Func<Booking, object?>> Chaves => new()
+    {
+        ["id"] = x => x.Id,
+        ["customer"] = x => Cliente(x.CustomerId),
+        ["checkin"] = x => x.CheckIn,
+        ["total"] = x => x.Total
+    };
+
+    protected override async Task OnInitializedAsync() => await ReloadAsync();
+
+    private async Task ReloadAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        _clientes = await db.Users.AsNoTracking()
+            .ToDictionaryAsync(u => u.Id, u => u.DisplayName ?? u.Email ?? u.Id);
+
+        var reservas = await db.Bookings
+            .AsNoTracking()
+            .Include(x => x.Items).ThenInclude(i => i.Accommodation).ThenInclude(a => a!.Hotel)
+            .AsSplitQuery()
+            .Where(x => x.Status == BookingStatus.Pending || x.Status == BookingStatus.Paid || x.Status == BookingStatus.Confirmed)
+            .ToListAsync();
+
+        _pendentes = reservas.Where(x => x.Status == BookingStatus.Pending).OrderBy(x => x.CheckIn).ToList();
+        _pagas = reservas.Where(x => x.Status != BookingStatus.Pending).ToList();
+    }
+
+    private IEnumerable<Booking> Pagas()
+    {
+        var query = _pagas.AsEnumerable();
+        if (!string.IsNullOrEmpty(_hotelFilter))
+        {
+            query = query.Where(x => Hotel(x) == _hotelFilter);
+        }
+
+        return _ordem.Aplicar(query, Chaves);
+    }
+
+    private string Cliente(string id) => _clientes.GetValueOrDefault(id, id);
+
+    private static string Hotel(Booking booking) =>
+        booking.Items.Select(i => i.Accommodation?.Hotel?.Name).FirstOrDefault(n => n is not null) ?? "—";
+
+    private async Task RegistarAsync(int bookingId)
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var booking = await db.Bookings.Include(x => x.Items).FirstOrDefaultAsync(x => x.Id == bookingId);
+        if (booking is null) return;
+
+        var erro = await RegrasReservas.PagarAsync(db, booking);
+        if (erro is not null)
+        {
+            Mensagens.Erro(erro);
+            return;
+        }
+
+        await db.SaveChangesAsync();
+        Mensagens.Sucesso($"Pagamento de {booking.Total:C} registado para a reserva #{bookingId}. Já pode ser confirmada em Reservas.");
+        await ReloadAsync();
+    }
+}

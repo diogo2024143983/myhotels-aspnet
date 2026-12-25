@@ -33,7 +33,7 @@
     padding: 0.35rem 1rem;
 }
 
-.nav-link {
+::deep .nav-link {
     color: rgba(255, 255, 255, 0.85);
     text-decoration: none;
     display: block;
@@ -41,8 +41,8 @@
     border-radius: 0.4rem;
 }
 
-.nav-link.active,
-.nav-link:hover {
+::deep .nav-link.active,
+::deep .nav-link:hover {
     background: rgba(255, 255, 255, 0.12);
     color: #fff;
 }

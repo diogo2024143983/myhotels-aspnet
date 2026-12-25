@@ -1,9 +1,9 @@
 @page "/hoteis"
 @attribute [Authorize(Policy = "Staff")]
 @using Microsoft.EntityFrameworkCore
-@using MyHotels.Domain.Entities
 @using MyHotels.Infrastructure.Data
 @inject IDbContextFactory<ApplicationDbContext> DbFactory
+@inject IImagensService Imagens
 @inject IMensagensService Mensagens
 @rendermode InteractiveServer
 
@@ -12,38 +12,61 @@
 
 <Aviso />
 
-<div class="toolbar">
-    <input @bind="_search" @bind:event="oninput" placeholder="Filtrar por nome ou cidade" />
+<div class="toolbar filtros">
+    <input @bind="_search" @bind:event="oninput" placeholder="Pesquisar nome ou descrição" />
+    <select @bind="_filterCity">
+        <option value="">Todas as cidades</option>
+        @foreach (var city in _items.Select(x => x.City).Distinct().Order())
+        {
+            <option value="@city">@city</option>
+        }
+    </select>
+    <select @bind="_filterStars">
+        <option value="0">Qualquer classificação</option>
+        @for (var i = 1; i <= 5; i++)
+        {
+            var n = i;
+            <option value="@n">@n estrela(s)</option>
+        }
+    </select>
+    <select @bind="_filterEstado">
+        <option value="">Ativos e inativos</option>
+        <option value="ativo">Só ativos</option>
+        <option value="inativo">Só inativos</option>
+    </select>
     <button class="btn btn-primary" @onclick="StartCreate">Novo hotel</button>
 </div>
 
 @if (_editing is not null)
 {
-    <EditForm Model="_editing" OnValidSubmit="SaveAsync" FormName="hotel-form">
+    <EditForm Model="_editing" OnValidSubmit="SaveAsync" FormName="hotel-form" class="panel">
         <DataAnnotationsValidator />
         <ValidationSummary />
 
-        <div class="form-group">
-            <label>Nome</label>
-            <InputText @bind-Value="_editing.Name" class="form-control" />
-        </div>
-        <div class="form-group">
-            <label>Cidade</label>
-            <InputText @bind-Value="_editing.City" class="form-control" />
+        <div class="form-grid">
+            <div class="form-group">
+                <label>Nome</label>
+                <InputText @bind-Value="_editing.Name" class="form-control" />
+            </div>
+            <div class="form-group">
+                <label>Cidade</label>
+                <InputText @bind-Value="_editing.City" class="form-control" />
+            </div>
+            <div class="form-group">
+                <label>Estrelas (1 a 5)</label>
+                <InputNumber @bind-Value="_editing.Stars" class="form-control" min="1" max="5" />
+            </div>
+            <div class="form-group">
+                <label>Fotografia (.png, .jpg, máx. 500 KB)</label>
+                <InputFile OnChange="CarregarImagemAsync" accept=".png,.jpg,.jpeg" class="form-control" />
+                <img src="@Imagens.Src(_editing.Image, _editing.ImagePath)" alt="Pré-visualização" class="preview" />
+            </div>
         </div>
         <div class="form-group">
             <label>Descrição</label>
             <InputTextArea @bind-Value="_editing.Description" class="form-control" />
         </div>
-        <div class="form-group">
-            <label>Estrelas</label>
-            <InputNumber @bind-Value="_editing.Stars" class="form-control" />
-        </div>
-        <div class="form-group">
-            <label>Imagem (ficheiro)</label>
-            <InputText @bind-Value="_editing.ImagePath" class="form-control" />
-        </div>
-        <label><InputCheckbox @bind-Value="_editing.IsActive" /> Ativo</label>
+        <label><InputCheckbox @bind-Value="_editing.IsActive" /> Ativo (visível no frontend)</label>
         <div class="toolbar">
             <button type="submit" class="btn btn-primary">Guardar</button>
             <button type="button" class="btn" @onclick="() => _editing = null">Cancelar</button>
@@ -54,21 +77,25 @@
 <table class="table">
     <thead>
         <tr>
-            <th>Nome</th>
-            <th>Cidade</th>
-            <th>Estrelas</th>
-            <th>Estado</th>
+            <th>Foto</th>
+            <th><Ordenavel Campo="name" Titulo="Nome" Estado="_ordem" Alterada="() => _page = 0" /></th>
+            <th><Ordenavel Campo="city" Titulo="Cidade" Estado="_ordem" Alterada="() => _page = 0" /></th>
+            <th><Ordenavel Campo="stars" Titulo="Estrelas" Estado="_ordem" Alterada="() => _page = 0" /></th>
+            <th><Ordenavel Campo="count" Titulo="Alojamentos" Estado="_ordem" Alterada="() => _page = 0" /></th>
+            <th><Ordenavel Campo="state" Titulo="Estado" Estado="_ordem" Alterada="() => _page = 0" /></th>
             <th></th>
         </tr>
     </thead>
     <tbody>
-        @foreach (var item in Filtered())
+        @foreach (var item in Paginas.Pagina(Filtered(), _page, _pageSize))
         {
-            <tr>
-                <td>@item.Name</td>
+            <tr class="@(item.IsActive ? null : "inativo")">
+                <td><img src="@Imagens.Src(item.Image, item.ImagePath)" alt="@item.Name" class="thumb" /></td>
+                <td>@item.Name<br /><small>@item.Description</small></td>
                 <td>@item.City</td>
-                <td>@item.Stars</td>
-                <td>@(item.IsActive ? "Ativo" : "Inativo")</td>
+                <td>@(new string('★', Math.Clamp(item.Stars, 0, 5)))</td>
+                <td>@Contagem(item.Id)</td>
+                <td><span class="badge @(item.IsActive ? "ok" : "off")">@(item.IsActive ? "Ativo" : "Inativo")</span></td>
                 <td class="actions">
                     <button class="btn" @onclick="() => StartEdit(item)">Editar</button>
                     <button class="btn" @onclick="() => ToggleActiveAsync(item)">@(item.IsActive ? "Inativar" : "Ativar")</button>
@@ -79,10 +106,28 @@
     </tbody>
 </table>
 
+<Paginacao @bind-Pagina="_page" @bind-Tamanho="_pageSize" TotalRegistos="Filtered().Count()" />
+
 @code {
     private List<Hotel> _items = [];
+    private Dictionary<int, int> _contagens = [];
     private Hotel? _editing;
     private string _search = string.Empty;
+    private string _filterCity = string.Empty;
+    private int _filterStars;
+    private string _filterEstado = string.Empty;
+    private int _page;
+    private int _pageSize = 10;
+    private readonly Ordenacao _ordem = new("name");
+
+    private Dictionary<string, Func<Hotel, object?>> Chaves => new()
+    {
+        ["name"] = x => x.Name,
+        ["city"] = x => x.City,
+        ["stars"] = x => x.Stars,
+        ["count"] = x => Contagem(x.Id),
+        ["state"] = x => x.IsActive ? 0 : 1
+    };
 
     protected override async Task OnInitializedAsync() => await ReloadAsync();
 
@@ -90,14 +135,42 @@
     {
         await using var db = await DbFactory.CreateDbContextAsync();
         _items = await db.Hotels.AsNoTracking().OrderBy(x => x.Name).ToListAsync();
+        _contagens = await db.Accommodations
+            .GroupBy(x => x.HotelId)
+            .Select(g => new { g.Key, Total = g.Count() })
+            .ToDictionaryAsync(x => x.Key, x => x.Total);
     }
 
-    private IEnumerable<Hotel> Filtered() =>
-        string.IsNullOrWhiteSpace(_search)
-            ? _items
-            : _items.Where(x =>
-                x.Name.Contains(_search, StringComparison.OrdinalIgnoreCase)
-                || x.City.Contains(_search, StringComparison.OrdinalIgnoreCase));
+    private int Contagem(int hotelId) => _contagens.GetValueOrDefault(hotelId);
+
+    private IEnumerable<Hotel> Filtered()
+    {
+        var query = _items.AsEnumerable();
+        if (!string.IsNullOrWhiteSpace(_search))
+        {
+            query = query.Where(x => x.Name.Contains(_search, StringComparison.OrdinalIgnoreCase)
+                                     || (x.Description?.Contains(_search, StringComparison.OrdinalIgnoreCase) ?? false));
+        }
+
+        if (!string.IsNullOrEmpty(_filterCity))
+        {
+            query = query.Where(x => x.City == _filterCity);
+        }
+
+        if (_filterStars > 0)
+        {
+            query = query.Where(x => x.Stars == _filterStars);
+        }
+
+        query = _filterEstado switch
+        {
+            "ativo" => query.Where(x => x.IsActive),
+            "inativo" => query.Where(x => !x.IsActive),
+            _ => query
+        };
+
+        return _ordem.Aplicar(query, Chaves);
+    }
 
     private void StartCreate() =>
         _editing = new Hotel { Name = string.Empty, City = string.Empty, Stars = 3, IsActive = true };
@@ -111,14 +184,40 @@
             Description = item.Description,
             Stars = item.Stars,
             ImagePath = item.ImagePath,
+            Image = item.Image,
             IsActive = item.IsActive
         };
 
+    private async Task CarregarImagemAsync(InputFileChangeEventArgs e)
+    {
+        if (_editing is null) return;
+
+        var ficheiro = e.File;
+        var erro = Imagens.Valida(ficheiro.Name, ficheiro.Size);
+        if (erro is not null)
+        {
+            Mensagens.Erro(erro);
+            return;
+        }
+
+        await using var stream = ficheiro.OpenReadStream(Imagens.TamanhoMax);
+        _editing.Image = await Imagens.LerBytesAsync(stream);
+        _editing.ImagePath = ficheiro.Name;
+    }
+
     private async Task SaveAsync()
     {
-        if (_editing is null || string.IsNullOrWhiteSpace(_editing.Name) || string.IsNullOrWhiteSpace(_editing.City))
+        if (_editing is null) return;
+
+        if (string.IsNullOrWhiteSpace(_editing.Name) || string.IsNullOrWhiteSpace(_editing.City))
         {
             Mensagens.Erro("Nome e cidade são obrigatórios.");
+            return;
+        }
+
+        if (_editing.Stars is < 1 or > 5)
+        {
+            Mensagens.Erro("A classificação tem de estar entre 1 e 5 estrelas.");
             return;
         }
 
@@ -146,6 +245,9 @@
         if (entity is null) return;
         entity.IsActive = !entity.IsActive;
         await db.SaveChangesAsync();
+        Mensagens.Sucesso(entity.IsActive
+            ? $"{entity.Name} foi ativado."
+            : $"{entity.Name} foi inativado: os seus alojamentos deixam de aparecer no frontend.");
         await ReloadAsync();
     }
 
@@ -156,7 +258,7 @@
             await using var db = await DbFactory.CreateDbContextAsync();
             if (await db.Accommodations.AnyAsync(x => x.HotelId == item.Id))
             {
-                Mensagens.Erro("Não é possível apagar: existem alojamentos associados a este hotel.");
+                Mensagens.Erro("Não é possível apagar: existem alojamentos associados a este hotel. Pode inativá-lo.");
                 return;
             }
 

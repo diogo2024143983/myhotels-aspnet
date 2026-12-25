@@ -1,8 +1,8 @@
 @page "/reservas"
 @attribute [Authorize(Policy = "Staff")]
 @using Microsoft.EntityFrameworkCore
-@using MyHotels.Domain.Entities
 @using MyHotels.Infrastructure.Data
+@using MyHotels.Infrastructure.Reservas
 @inject IDbContextFactory<ApplicationDbContext> DbFactory
 @inject IMensagensService Mensagens
 @rendermode InteractiveServer
@@ -12,57 +12,141 @@
 
 <Aviso />
 
-<div class="toolbar">
-    <input @bind="_search" @bind:event="oninput" placeholder="Filtrar por cliente ou ID" />
+<p class="info">
+    Fluxo: <span class="badge pending">Pendente</span> → pagamento → <span class="badge paid">Paga</span> (stock descontado)
+    → <span class="badge confirmed">Confirmada</span> → expedir documentos.
+    Pendentes e pagas podem ser <span class="badge rejected">Rejeitadas</span> (o stock é reposto).
+</p>
+
+<div class="kpis">
+    @foreach (var status in new[] { BookingStatus.Pending, BookingStatus.Paid, BookingStatus.Confirmed, BookingStatus.Rejected, BookingStatus.Cancelled })
+    {
+        var s = status;
+        <button class="kpi" @onclick="() => FiltrarEstado(s)">
+            <strong>@_items.Count(x => x.Status == s)</strong>
+            <span>@s.Descricao()</span>
+        </button>
+    }
+    <div class="kpi">
+        <strong>@_items.Count(x => x.Status == BookingStatus.Confirmed && !x.DocumentsExpedited)</strong>
+        <span>Documentos por expedir</span>
+    </div>
+</div>
+
+<div class="toolbar filtros">
+    <input @bind="_search" @bind:event="oninput" placeholder="Cliente, email ou n.º da reserva" />
     <select @bind="_statusFilter">
         <option value="">Todos os estados</option>
-        @foreach (BookingStatus status in Enum.GetValues<BookingStatus>())
+        @foreach (var status in Enum.GetValues<BookingStatus>())
         {
-            <option value="@status">@status</option>
+            <option value="@status">@status.Descricao()</option>
         }
     </select>
+    <select @bind="_hotelFilter">
+        <option value="0">Todos os hotéis</option>
+        @foreach (var hotel in _hotels)
+        {
+            <option value="@hotel.Id">@hotel.Name</option>
+        }
+    </select>
+    <select @bind="_docsFilter">
+        <option value="">Documentos: todos</option>
+        <option value="sim">Expedidos</option>
+        <option value="nao">Por expedir</option>
+    </select>
+    <label>Check-in de <input type="date" @bind="_from" /></label>
+    <label>até <input type="date" @bind="_to" /></label>
+    <button class="btn" @onclick="LimparFiltros">Limpar filtros</button>
 </div>
 
 <table class="table">
     <thead>
         <tr>
-            <th>Id</th>
-            <th>Cliente</th>
-            <th>Check-in</th>
-            <th>Check-out</th>
-            <th>Total</th>
-            <th>Estado</th>
-            <th>Documentos</th>
+            <th><Ordenavel Campo="id" Titulo="N.º" Estado="_ordem" Alterada="() => _page = 0" /></th>
+            <th><Ordenavel Campo="created" Titulo="Criada" Estado="_ordem" Alterada="() => _page = 0" /></th>
+            <th><Ordenavel Campo="customer" Titulo="Cliente" Estado="_ordem" Alterada="() => _page = 0" /></th>
+            <th>Hotel / alojamentos</th>
+            <th><Ordenavel Campo="checkin" Titulo="Estadia" Estado="_ordem" Alterada="() => _page = 0" /></th>
+            <th class="num"><Ordenavel Campo="total" Titulo="Total" Estado="_ordem" Alterada="() => _page = 0" /></th>
+            <th><Ordenavel Campo="status" Titulo="Estado" Estado="_ordem" Alterada="() => _page = 0" /></th>
             <th></th>
         </tr>
     </thead>
     <tbody>
-        @foreach (var booking in Filtered())
+        @foreach (var booking in Paginas.Pagina(Filtered(), _page, _pageSize))
         {
             <tr>
-                <td>@booking.Id</td>
+                <td>#@booking.Id</td>
+                <td>@booking.CreatedAtUtc.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</td>
                 <td>@GetCustomerLabel(booking.CustomerId)</td>
-                <td>@booking.CheckIn</td>
-                <td>@booking.CheckOut</td>
-                <td>@booking.Total.ToString("C")</td>
-                <td>@booking.Status</td>
-                <td>@(booking.DocumentsExpedited ? "Expedidos" : "Por expedir")</td>
+                <td>
+                    <strong>@HotelName(booking)</strong>
+                    <ul class="sub-items">
+                        @foreach (var item in booking.Items)
+                        {
+                            <li>@item.Quantity × @item.Accommodation?.Name (@item.UnitPrice.ToString("C")/noite)</li>
+                        }
+                    </ul>
+                </td>
+                <td>@booking.CheckIn.ToString("dd/MM/yyyy") → @booking.CheckOut.ToString("dd/MM/yyyy")<br /><small>@booking.Noites noite(s)</small></td>
+                <td class="num">@booking.Total.ToString("C")</td>
+                <td>
+                    <span class="badge @booking.Status.ToString().ToLowerInvariant()">@booking.Status.Descricao()</span>
+                    @if (booking.Status == BookingStatus.Confirmed)
+                    {
+                        <span class="badge @(booking.DocumentsExpedited ? "ok" : "warn")">@(booking.DocumentsExpedited ? "Docs expedidos" : "Docs por expedir")</span>
+                    }
+                </td>
                 <td class="actions">
-                    <button class="btn" disabled="@(booking.Status is not (BookingStatus.Pending or BookingStatus.Paid))" @onclick="() => UpdateStatusAsync(booking, BookingStatus.Confirmed)">Confirmar</button>
-                    <button class="btn" disabled="@(booking.Status != BookingStatus.Pending)" @onclick="() => UpdateStatusAsync(booking, BookingStatus.Rejected)">Rejeitar</button>
-                    <button class="btn" disabled="@(booking.Status != BookingStatus.Confirmed)" @onclick="() => UpdateStatusAsync(booking, BookingStatus.Paid)">Simular pagamento</button>
-                    <button class="btn" disabled="@(booking.Status is not (BookingStatus.Confirmed or BookingStatus.Paid))" @onclick="() => ExpediteAsync(booking)">Expedir documentos</button>
+                    @if (booking.PodePagar)
+                    {
+                        <button class="btn" @onclick="() => ExecutarAsync(booking.Id, Acao.Pagar)">Simular pagamento</button>
+                    }
+                    @if (booking.PodeConfirmar)
+                    {
+                        <button class="btn btn-primary" @onclick="() => ExecutarAsync(booking.Id, Acao.Confirmar)">Confirmar</button>
+                    }
+                    @if (booking.PodeRejeitar)
+                    {
+                        <button class="btn btn-danger" @onclick="() => ExecutarAsync(booking.Id, Acao.Rejeitar)">Rejeitar</button>
+                    }
+                    @if (booking.PodeExpedirDocumentos)
+                    {
+                        <button class="btn" @onclick="() => ExecutarAsync(booking.Id, Acao.Expedir)">Expedir documentos</button>
+                    }
                 </td>
             </tr>
         }
     </tbody>
 </table>
 
+<Paginacao @bind-Pagina="_page" @bind-Tamanho="_pageSize" TotalRegistos="Filtered().Count()" />
+
 @code {
+    private enum Acao { Pagar, Confirmar, Rejeitar, Expedir }
+
     private List<Booking> _items = [];
+    private List<Hotel> _hotels = [];
     private Dictionary<string, string> _customers = new();
     private string _statusFilter = string.Empty;
+    private int _hotelFilter;
+    private string _docsFilter = string.Empty;
+    private DateOnly? _from;
+    private DateOnly? _to;
     private string _search = string.Empty;
+    private int _page;
+    private int _pageSize = 10;
+    private readonly Ordenacao _ordem = new("created", descendente: true);
+
+    private Dictionary<string, Func<Booking, object?>> Chaves => new()
+    {
+        ["id"] = x => x.Id,
+        ["created"] = x => x.CreatedAtUtc,
+        ["customer"] = x => GetCustomerLabel(x.CustomerId),
+        ["checkin"] = x => x.CheckIn,
+        ["total"] = x => x.Total,
+        ["status"] = x => x.Status.Descricao()
+    };
 
     protected override async Task OnInitializedAsync() => await ReloadAsync();
 
@@ -78,94 +162,107 @@
                     ? (u.Email ?? u.Id)
                     : $"{u.DisplayName} ({u.Email})");
 
+        _hotels = await db.Hotels.AsNoTracking().OrderBy(x => x.Name).ToListAsync();
+
         _items = await db.Bookings
             .AsNoTracking()
             .Include(x => x.Items)
-            .OrderByDescending(x => x.CreatedAtUtc)
+            .ThenInclude(i => i.Accommodation)
+            .ThenInclude(a => a!.Hotel)
+            .AsSplitQuery()
             .ToListAsync();
     }
 
     private string GetCustomerLabel(string customerId) =>
         _customers.TryGetValue(customerId, out var label) ? label : customerId;
 
+    private static string HotelName(Booking booking) =>
+        booking.Items.Select(i => i.Accommodation?.Hotel?.Name).FirstOrDefault(n => n is not null) ?? "—";
+
     private IEnumerable<Booking> Filtered()
     {
         var query = _items.AsEnumerable();
 
-        if (!string.IsNullOrWhiteSpace(_statusFilter) && Enum.TryParse<BookingStatus>(_statusFilter, out var status))
+        if (Enum.TryParse<BookingStatus>(_statusFilter, out var status))
         {
             query = query.Where(x => x.Status == status);
         }
 
+        if (_hotelFilter > 0)
+        {
+            query = query.Where(x => x.Items.Any(i => i.Accommodation?.HotelId == _hotelFilter));
+        }
+
+        query = _docsFilter switch
+        {
+            "sim" => query.Where(x => x.DocumentsExpedited),
+            "nao" => query.Where(x => !x.DocumentsExpedited),
+            _ => query
+        };
+
+        if (_from is not null) query = query.Where(x => x.CheckIn >= _from);
+        if (_to is not null) query = query.Where(x => x.CheckIn <= _to);
+
         if (!string.IsNullOrWhiteSpace(_search))
         {
+            var termo = _search.Trim().TrimStart('#');
             query = query.Where(x =>
-                x.Id.ToString().Contains(_search, StringComparison.OrdinalIgnoreCase) ||
-                GetCustomerLabel(x.CustomerId).Contains(_search, StringComparison.OrdinalIgnoreCase));
+                x.Id.ToString() == termo ||
+                GetCustomerLabel(x.CustomerId).Contains(termo, StringComparison.OrdinalIgnoreCase));
         }
 
-        return query;
+        return _ordem.Aplicar(query, Chaves);
     }
 
-    private async Task UpdateStatusAsync(Booking booking, BookingStatus status)
+    private void FiltrarEstado(BookingStatus status)
+    {
+        _statusFilter = status.ToString();
+        _page = 0;
+    }
+
+    private void LimparFiltros()
+    {
+        _search = _statusFilter = _docsFilter = string.Empty;
+        _hotelFilter = 0;
+        _from = _to = null;
+        _page = 0;
+    }
+
+    private async Task ExecutarAsync(int bookingId, Acao acao)
     {
         try
         {
             await using var db = await DbFactory.CreateDbContextAsync();
-            var entity = await db.Bookings.Include(x => x.Items).FirstOrDefaultAsync(x => x.Id == booking.Id);
-            if (entity is null) return;
+            var booking = await db.Bookings.Include(x => x.Items).FirstOrDefaultAsync(x => x.Id == bookingId);
+            if (booking is null) return;
 
-            var previousStatus = entity.Status;
-            entity.Status = status;
-
-            if (status == BookingStatus.Confirmed && previousStatus == BookingStatus.Pending && !entity.StockUpdated)
+            var erro = acao switch
             {
-                foreach (var item in entity.Items)
-                {
-                    var accommodation = await db.Accommodations.FindAsync(item.AccommodationId);
-                    if (accommodation is null) continue;
-                    accommodation.Stock = Math.Max(0, accommodation.Stock - item.Quantity);
-                }
+                Acao.Pagar => await RegrasReservas.PagarAsync(db, booking),
+                Acao.Confirmar => RegrasReservas.Confirmar(booking),
+                Acao.Rejeitar => await RegrasReservas.RejeitarAsync(db, booking),
+                _ => RegrasReservas.ExpedirDocumentos(booking)
+            };
 
-                entity.StockUpdated = true;
-            }
-            else if (status is BookingStatus.Rejected or BookingStatus.Cancelled && entity.StockUpdated)
+            if (erro is not null)
             {
-                foreach (var item in entity.Items)
-                {
-                    var accommodation = await db.Accommodations.FindAsync(item.AccommodationId);
-                    if (accommodation is null) continue;
-                    accommodation.Stock += item.Quantity;
-                }
-
-                entity.StockUpdated = false;
+                Mensagens.Erro(erro);
+                return;
             }
 
             await db.SaveChangesAsync();
-            Mensagens.Sucesso($"Reserva #{booking.Id} atualizada para {status}.");
+            Mensagens.Sucesso(acao switch
+            {
+                Acao.Pagar => $"Pagamento da reserva #{bookingId} registado (simulação). Stock atualizado.",
+                Acao.Confirmar => $"Reserva #{bookingId} confirmada.",
+                Acao.Rejeitar => $"Reserva #{bookingId} rejeitada. Stock reposto.",
+                _ => $"Documentos da reserva #{bookingId} expedidos ao cliente (simulação)."
+            });
             await ReloadAsync();
         }
         catch (DbUpdateException)
         {
-            Mensagens.Erro($"Não foi possível atualizar a reserva #{booking.Id}.");
-        }
-    }
-
-    private async Task ExpediteAsync(Booking booking)
-    {
-        try
-        {
-            await using var db = await DbFactory.CreateDbContextAsync();
-            var entity = await db.Bookings.FindAsync(booking.Id);
-            if (entity is null) return;
-            entity.DocumentsExpedited = true;
-            await db.SaveChangesAsync();
-            Mensagens.Sucesso($"Documentos da reserva #{booking.Id} marcados como expedidos (simulação).");
-            await ReloadAsync();
-        }
-        catch (DbUpdateException)
-        {
-            Mensagens.Erro($"Não foi possível expedir os documentos da reserva #{booking.Id}.");
+            Mensagens.Erro($"Não foi possível atualizar a reserva #{bookingId}.");
         }
     }
 }

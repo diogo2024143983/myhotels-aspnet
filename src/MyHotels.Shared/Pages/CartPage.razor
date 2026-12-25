@@ -1,38 +1,39 @@
-@using MyHotels.Shared.Data.Services
-@using MyHotels.Shared.Data.DTO
 @inject CartState Cart
 @inject NavigationManager Navigation
 @inject BookingApiService Bookings
-@inject ITokenStore TokenStore
+@inject SessaoCliente Sessao
 @implements IDisposable
 
 <section class="mh-details">
-    <h1>Reserva provisória</h1>
-    <p>Pode selecionar produtos como anónimo. Para efetivar e pagar, autentique-se como Cliente.</p>
+    <h1>Reserva</h1>
+    <p class="mh-meta">Pode preparar a reserva sem sessão iniciada. Para a efetivar e pagar tem de entrar como Cliente.</p>
 
     @if (Cart.Items.Count == 0)
     {
-        <p>O carrinho está vazio.</p>
+        <p class="mh-empty">Ainda não escolheu alojamentos.</p>
+        <a class="mh-btn" href="">Ver a oferta</a>
     }
     else
     {
+        <h2 class="mh-subtitle">@Cart.Items[0].HotelName</h2>
         <div class="form-grid">
             <div class="form-group">
                 <label>Check-in</label>
-                <InputDate @bind-Value="_checkIn" class="form-control" />
+                <InputDate @bind-Value="_checkIn" class="form-control" min="@Hoje.ToString("yyyy-MM-dd")" />
             </div>
             <div class="form-group">
                 <label>Check-out</label>
-                <InputDate @bind-Value="_checkOut" class="form-control" />
+                <InputDate @bind-Value="_checkOut" class="form-control" min="@_checkIn.AddDays(1).ToString("yyyy-MM-dd")" />
             </div>
         </div>
+
         <table class="mh-table">
             <thead>
                 <tr>
                     <th>Alojamento</th>
-                    <th>Hotel</th>
-                    <th>Qtd</th>
-                    <th>Preço</th>
+                    <th>Preço / noite</th>
+                    <th>Unidades</th>
+                    <th class="num">Subtotal (@Noites noite(s))</th>
                 </tr>
             </thead>
             <tbody>
@@ -40,22 +41,39 @@
                 {
                     <tr>
                         <td>@item.Name</td>
-                        <td>@item.HotelName</td>
-                        <td>
-                            <button class="mh-btn secondary" @onclick="() => Cart.SetQuantity(item.AccommodationId, item.Quantity - 1)">-</button>
-                            @item.Quantity
-                            <button class="mh-btn secondary" @onclick="() => Cart.SetQuantity(item.AccommodationId, item.Quantity + 1)">+</button>
+                        <td>@item.UnitPrice.ToString("C")</td>
+                        <td class="mh-qty-cell">
+                            <button class="mh-btn secondary mini" @onclick="() => Cart.SetQuantity(item.AccommodationId, item.Quantity - 1)">−</button>
+                            <span>@item.Quantity</span>
+                            <button class="mh-btn secondary mini" disabled="@(item.Quantity >= item.Stock)"
+                                    @onclick="() => Cart.SetQuantity(item.AccommodationId, item.Quantity + 1)">+</button>
                         </td>
-                        <td>@((item.UnitPrice * item.Quantity).ToString("C"))</td>
+                        <td class="num">@((item.UnitPrice * item.Quantity * Math.Max(Noites, 0)).ToString("C"))</td>
                     </tr>
                 }
             </tbody>
+            <tfoot>
+                <tr>
+                    <td colspan="3"><strong>Total</strong></td>
+                    <td class="num"><strong>@Total.ToString("C")</strong></td>
+                </tr>
+            </tfoot>
         </table>
 
+        <div class="form-group mh-pay">
+            <label>Método de pagamento (simulado)</label>
+            <select class="form-control" @bind="_metodo">
+                <option>MB WAY</option>
+                <option>Cartão de crédito</option>
+                <option>Referência Multibanco</option>
+            </select>
+        </div>
+
         <div class="mh-card-actions">
-            <button class="mh-btn secondary" @onclick="Cart.Clear">Limpar</button>
-            <button class="mh-btn" @onclick="CheckoutAsync">Encomendar e pagar</button>
-            <button class="mh-btn secondary" @onclick="GoLogin">Login / registo</button>
+            <button class="mh-btn secondary" @onclick="Cart.Clear" disabled="@_busy">Limpar</button>
+            <button class="mh-btn" @onclick="CheckoutAsync" disabled="@_busy">
+                @(_busy ? "A processar…" : Sessao.Autenticado ? $"Reservar e pagar {Total:C}" : "Entrar para reservar")
+            </button>
         </div>
         @if (!string.IsNullOrWhiteSpace(_message))
         {
@@ -65,47 +83,78 @@
 </section>
 
 @code {
+    private static DateOnly Hoje => DateOnly.FromDateTime(DateTime.Today);
     private DateOnly _checkIn = DateOnly.FromDateTime(DateTime.Today.AddDays(1));
     private DateOnly _checkOut = DateOnly.FromDateTime(DateTime.Today.AddDays(2));
+    private string _metodo = "MB WAY";
     private string? _message;
+    private bool _busy;
 
-    protected override void OnInitialized() => Cart.Changed += OnChanged;
+    private int Noites => _checkOut.DayNumber - _checkIn.DayNumber;
+    private decimal Total => Cart.TotalPorNoite * Math.Max(Noites, 0);
+
+    protected override void OnInitialized()
+    {
+        Cart.Changed += OnChanged;
+        Sessao.Changed += OnChanged;
+    }
+
     private void OnChanged() => InvokeAsync(StateHasChanged);
-    private void GoLogin() => Navigation.NavigateTo("/conta/login");
+
     private async Task CheckoutAsync()
     {
         _message = null;
-        var token = await TokenStore.GetAsync();
-        if (string.IsNullOrWhiteSpace(token))
+        if (!await Sessao.CarregarAsync())
         {
-            Navigation.NavigateTo("/conta/login?returnUrl=/carrinho");
+            Navigation.NavigateTo("conta/login?returnUrl=carrinho");
             return;
         }
 
-        if (_checkOut <= _checkIn)
+        if (_checkIn < Hoje)
         {
-            _message = "A data de saída deve ser posterior à data de entrada.";
+            _message = "O check-in não pode ser no passado.";
             return;
         }
 
-        var bookingId = await Bookings.CreateBookingAsync(new CreateBookingRequest(
-            _checkIn,
-            _checkOut,
-            Cart.Items.Select(item => new BookingItemRequest(item.AccommodationId, item.Quantity)).ToList()));
-        if (bookingId is null)
+        if (Noites <= 0)
         {
-            _message = "Não foi possível criar a reserva. Verifique a disponibilidade.";
+            _message = "A data de check-out tem de ser posterior à de check-in.";
             return;
         }
 
-        if (!await Bookings.PayAsync(bookingId.Value))
+        _busy = true;
+        try
         {
-            _message = $"A reserva {bookingId} foi criada, mas o pagamento não foi concluído.";
-            return;
-        }
+            // 1) cria a reserva (Pendente); 2) paga (simulado) — passa a Paga e desconta stock.
+            var booking = await Bookings.CreateBookingAsync(new CreateBookingRequest(
+                _checkIn,
+                _checkOut,
+                Cart.Items.Select(item => new BookingItemRequest(item.AccommodationId, item.Quantity)).ToList()));
+            if (!booking.Ok)
+            {
+                _message = booking.Error;
+                return;
+            }
 
-        Cart.Clear();
-        Navigation.NavigateTo("/minhas-reservas");
+            var payment = await Bookings.PayAsync(booking.Value);
+            Cart.Clear();
+            Navigation.NavigateTo(payment.Ok
+                ? $"minhas-reservas?nova={booking.Value}"
+                : $"minhas-reservas?erro={Uri.EscapeDataString($"A reserva #{booking.Value} ficou pendente: {payment.Error}")}");
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        {
+            _message = "Não foi possível contactar a API.";
+        }
+        finally
+        {
+            _busy = false;
+        }
     }
-    public void Dispose() => Cart.Changed -= OnChanged;
+
+    public void Dispose()
+    {
+        Cart.Changed -= OnChanged;
+        Sessao.Changed -= OnChanged;
+    }
 }
