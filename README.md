@@ -3,6 +3,7 @@
 Trabalho prático de Programação Web 2026/2027: plataforma para uma cadeia de hotéis e aparthotéis.
 
 - [Relatório (PDF)](docs/Relatorio_MyHotels.pdf) · [Word](docs/Relatorio_MyHotels.docx), com as regras de negócio e as credenciais
+- [Modelo Entidade-Relacionamento completo (PDF)](docs/MER_MyHotels.pdf)
 - [Identificação do grupo e dados de acesso](docs/Identificacao_DiogoRibeiroCosta2024143983_RodrigoCravoPereira2024117439.pdf)
 - [Modelo Entidade-Relacionamento](docs/MER.md)
 
