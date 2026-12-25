@@ -8,7 +8,10 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\MyHotels.Domain\MyHotels.Domain.csproj" />
-    <ProjectReference Include="..\..\MyHotels.Shared\MyHotels.Shared.csproj" />
+    <ProjectReference Include="..\..\MyHotels.RCLAPI\MyHotels.RCLAPI.csproj" />
+    <ProjectReference Include="..\..\MyHotels.RCLComum\MyHotels.RCLComum.csproj" />
+    <ProjectReference Include="..\..\MyHotels.RCLProdutos\MyHotels.RCLProdutos.csproj" />
+    <ProjectReference Include="..\..\MyHotels.RCLCompras\MyHotels.RCLCompras.csproj" />
   </ItemGroup>
 
 </Project>

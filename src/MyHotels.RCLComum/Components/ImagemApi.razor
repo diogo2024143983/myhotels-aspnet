@@ -1,0 +1,14 @@
+@using MyHotels.RCLAPI.Services
+@inject ImagensApi Imagens
+@* Imagem servida pela API. Sem imagem, ou se o ficheiro não carregar, mostra a imagem de substituição. *@
+<img @key="Endereco" src="@Endereco" alt="@Texto" class="@Classe" loading="lazy"
+     onerror="this.onerror=null;this.src='@ImagensApi.SemImagem'" />
+
+@code {
+    /// <summary>Caminho relativo devolvido pela API (ImageUrl).</summary>
+    [Parameter] public string? Caminho { get; set; }
+    [Parameter] public string Texto { get; set; } = string.Empty;
+    [Parameter] public string? Classe { get; set; }
+
+    private string Endereco => Imagens.Url(Caminho);
+}

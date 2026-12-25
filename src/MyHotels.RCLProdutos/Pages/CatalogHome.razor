@@ -1,0 +1,210 @@
+@inject ICatalogApi CatalogApi
+@inject CartState Cart
+@inject NavigationManager Navigation
+
+@*
+    Página inicial do frontend, segundo o modelo obrigatório do enunciado (FrutiLândia, fichas 7 e 8):
+    1) friso de hotéis (escolher hotel/aparthotel), 2) friso de categorias (subcategorização),
+    3) carrossel com os alojamentos escolhidos, 4) "A nossa sugestão" (alojamento em destaque aleatório).
+*@
+
+@if (!string.IsNullOrWhiteSpace(_error))
+{
+    <p class="mh-error">@_error</p>
+}
+
+<section class="mh-zona-frisos" aria-label="Hotéis e categorias">
+    <Friso Items="_hotelTiles" Classe="mh-friso-tiles" Context="tile">
+        <ItemTemplate>
+            <button type="button" class="mh-tile @(tile.Id == _selectedHotelId ? "active" : null)" @onclick="() => SelectHotel(tile.Id)">
+                @if (tile.Id is null)
+                {
+                    <span class="mh-tile-fundo mh-tile-todos"></span>
+                }
+                else
+                {
+                    <ImagemApi Caminho="@tile.ImageUrl" Texto="@tile.Nome" Classe="mh-tile-fundo" />
+                }
+                <span class="mh-tile-nome">@tile.Nome<small>@tile.Detalhe</small></span>
+                <span class="mh-tile-lupa" aria-hidden="true">
+                    <svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6" /><path d="M15 15l5 5" /></svg>
+                </span>
+            </button>
+        </ItemTemplate>
+    </Friso>
+
+    <Friso Items="_categoryTiles" Classe="mh-friso-tiles pequeno" Context="tile">
+        <ItemTemplate>
+            <button type="button" class="mh-tile @(tile.Id == _selectedCategoryId ? "active" : null)" @onclick="() => SelectCategory(tile.Id)">
+                @if (tile.Id is null)
+                {
+                    <span class="mh-tile-fundo mh-tile-todos"></span>
+                }
+                else
+                {
+                    <ImagemApi Caminho="@tile.ImageUrl" Texto="@tile.Nome" Classe="mh-tile-fundo" />
+                }
+                <span class="mh-tile-nome">@tile.Nome<small>@tile.Detalhe</small></span>
+                <span class="mh-tile-lupa" aria-hidden="true">
+                    <svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6" /><path d="M15 15l5 5" /></svg>
+                </span>
+            </button>
+        </ItemTemplate>
+    </Friso>
+</section>
+
+<section class="mh-zona-produtos" aria-label="Alojamentos">
+    <div class="mh-filtros">
+        <span class="mh-filtros-titulo">@Titulo <small>@_accommodations.Count alojamento(s)</small></span>
+        <input class="form-control" placeholder="Pesquisar nome ou cidade…" aria-label="Pesquisar"
+               @bind="_search" @bind:event="oninput" @onkeyup="SearchKeyUp" />
+        <select class="form-control" aria-label="Ordenar" @bind="_sort" @bind:after="ReloadAccommodationsAsync">
+            <option value="name">Nome</option>
+            <option value="price">Preço (mais baixo)</option>
+            <option value="priceDesc">Preço (mais alto)</option>
+            <option value="stars">Estrelas</option>
+        </select>
+    </div>
+
+    @if (_accommodations.Count == 0 && _loaded)
+    {
+        <p class="mh-empty">Não há alojamentos para os filtros escolhidos.</p>
+    }
+    else
+    {
+        <Friso Items="_accommodations" Classe="mh-friso-produtos" MostrarPontos="true" AutoAvancoSegundos="6" Context="item">
+            <ItemTemplate>
+                <AlojamentoItem Item="item" AoVerDetalhes="OpenDetails" AoReservar="AddToCart" />
+            </ItemTemplate>
+        </Friso>
+    }
+</section>
+
+@if (_featured is not null)
+{
+    <section class="mh-sugestao" aria-label="A nossa sugestão">
+        <ImagemApi Caminho="@_featured.ImageUrl" Texto="@_featured.Name" Classe="mh-sugestao-img" />
+        <span class="mh-sugestao-titulo">A nossa sugestão</span>
+        <span class="mh-sugestao-produto" @onclick="() => OpenDetails(_featured)">
+            @_featured.Name @_featured.FinalPrice.ToString("C")<small>/noite</small>
+            <small class="mh-sugestao-hotel">@_featured.HotelName · @_featured.City</small>
+        </span>
+        <span class="mh-prod-acoes">
+            <button type="button" class="mh-icone info" title="Ver características" @onclick="() => OpenDetails(_featured)">INFO</button>
+            @if (_featured.IsAvailableForBooking)
+            {
+                <button type="button" class="mh-icone carrinho" title="Adicionar à reserva" aria-label="Adicionar à reserva" @onclick="() => AddToCart(_featured)">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h2l2.4 10.2a1 1 0 0 0 1 .8h8.9a1 1 0 0 0 1-.8L20 7H6.2" /><circle cx="9.5" cy="19" r="1.6" /><circle cx="17" cy="19" r="1.6" /></svg>
+                </button>
+            }
+        </span>
+    </section>
+}
+
+@if (!string.IsNullOrWhiteSpace(_toast))
+{
+    <div class="mh-toast @(_toastError ? "error" : null)" @onclick="() => _toast = null">@_toast</div>
+}
+
+@code {
+    /// <summary>Cartão de um friso (hotel ou categoria). Id null = "Todos".</summary>
+    private sealed record Tile(int? Id, string Nome, string? Detalhe, string? ImageUrl);
+
+    private IReadOnlyList<HotelDto> _hotels = [];
+    private IReadOnlyList<CategoryDto> _categories = [];
+    private IReadOnlyList<Tile> _hotelTiles = [];
+    private IReadOnlyList<Tile> _categoryTiles = [];
+    private IReadOnlyList<AccommodationDto> _accommodations = [];
+    private AccommodationDto? _featured;
+    private int? _selectedHotelId;
+    private int? _selectedCategoryId;
+    private string? _search;
+    private string _sort = "name";
+    private string? _error;
+    private string? _toast;
+    private bool _toastError;
+    private bool _loaded;
+
+    private string Titulo
+    {
+        get
+        {
+            var partes = new List<string>();
+            if (_selectedHotelId is not null) partes.Add(_hotels.FirstOrDefault(h => h.Id == _selectedHotelId)?.Name ?? "");
+            if (_selectedCategoryId is not null) partes.Add(_categories.FirstOrDefault(c => c.Id == _selectedCategoryId)?.Name ?? "");
+            return partes.Count == 0 ? "Todos os alojamentos" : string.Join(" · ", partes);
+        }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var hotels = CatalogApi.GetHotelsAsync();
+            var categories = CatalogApi.GetCategoriesAsync();
+            var featured = CatalogApi.GetFeaturedAsync();
+            _hotels = await hotels;
+            _categories = await categories;
+            _featured = await featured;
+
+            _hotelTiles = [new Tile(null, "Todos", $"{_hotels.Count} hotéis", null),
+                .. _hotels.Select(h => new Tile(h.Id, h.Name, $"{h.City} · {Estrelas(h.Stars)}", h.ImageUrl))];
+            _categoryTiles = [new Tile(null, "Todas", "as categorias", null),
+                .. _categories.Select(c => new Tile(c.Id, c.Name, null, c.ImageUrl))];
+
+            await ReloadAccommodationsAsync();
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        {
+            _error = "Não foi possível contactar a API. Confirme que a MyHotels.Api está a correr.";
+        }
+    }
+
+    private static string Estrelas(int n) => new string('★', Math.Clamp(n, 0, 5));
+
+    private async Task SelectHotel(int? hotelId)
+    {
+        _selectedHotelId = hotelId;
+        await ReloadAccommodationsAsync();
+    }
+
+    private async Task SelectCategory(int? categoryId)
+    {
+        _selectedCategoryId = categoryId;
+        await ReloadAccommodationsAsync();
+    }
+
+    private async Task SearchKeyUp(KeyboardEventArgs e)
+    {
+        if (e.Key is "Enter" || string.IsNullOrEmpty(_search) || _search.Length >= 2)
+        {
+            await ReloadAccommodationsAsync();
+        }
+    }
+
+    private async Task ReloadAccommodationsAsync()
+    {
+        try
+        {
+            _accommodations = await CatalogApi.GetAccommodationsAsync(_selectedHotelId, _selectedCategoryId, _search, _sort);
+            _error = null;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        {
+            _error = "Não foi possível carregar os alojamentos.";
+        }
+        finally
+        {
+            _loaded = true;
+        }
+    }
+
+    private void AddToCart(AccommodationDto item)
+    {
+        var erro = Cart.Add(item);
+        _toastError = erro is not null;
+        _toast = erro ?? $"{item.Name} foi adicionado à reserva.";
+    }
+
+    private void OpenDetails(AccommodationDto item) => Navigation.NavigateTo($"alojamento/{item.Id}");
+}

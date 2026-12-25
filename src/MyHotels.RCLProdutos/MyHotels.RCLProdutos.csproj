@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk.Razor">
+
+  <!-- RCL dos componentes relativos aos produtos (alojamentos), hotéis e categorias. -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <SupportedPlatform Include="browser" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Components.Web" Version="8.0.31" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\MyHotels.RCLAPI\MyHotels.RCLAPI.csproj" />
+    <ProjectReference Include="..\MyHotels.RCLComum\MyHotels.RCLComum.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,100 @@
+@typeparam TItem
+@implements IDisposable
+
+@*
+    Friso deslizante (slider/carrossel) comum a todos os frontends.
+    As setas fazem rodar os itens; o número de itens visíveis é definido no CSS
+    (variável --por), para se adaptar ao ecrã sem JavaScript. Funciona igual na Web e no MAUI.
+*@
+<div class="mh-friso @Classe" @onmouseenter="() => _pausa = true" @onmouseleave="() => _pausa = false">
+    <button type="button" class="mh-friso-seta anterior" aria-label="Anterior"
+            disabled="@(Items.Count < 2)" @onclick="Anterior">&#8249;</button>
+
+    <div class="mh-friso-janela">
+        <div class="mh-friso-pista @(_direcao < 0 ? "recua" : null)" @key="_inicio">
+            @for (var k = 0; k < Items.Count; k++)
+            {
+                var item = Items[(_inicio + k) % Items.Count];
+                <div class="mh-friso-item">@ItemTemplate(item)</div>
+            }
+        </div>
+    </div>
+
+    <button type="button" class="mh-friso-seta seguinte" aria-label="Seguinte"
+            disabled="@(Items.Count < 2)" @onclick="Seguinte">&#8250;</button>
+</div>
+
+@if (MostrarPontos && Items.Count > 1)
+{
+    <div class="mh-friso-pontos">
+        @for (var i = 0; i < Items.Count; i++)
+        {
+            var indice = i;
+            <button type="button" class="@(indice == _inicio ? "ativo" : null)" aria-label="Ir para o item @(indice + 1)"
+                    @onclick="() => Ir(indice)"></button>
+        }
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<TItem> Items { get; set; } = [];
+    [Parameter, EditorRequired] public RenderFragment<TItem> ItemTemplate { get; set; } = default!;
+    [Parameter] public string? Classe { get; set; }
+    [Parameter] public bool MostrarPontos { get; set; }
+
+    /// <summary>Avança sozinho a cada N segundos (0 = desligado). Pára com o rato por cima.</summary>
+    [Parameter] public int AutoAvancoSegundos { get; set; }
+
+    private int _inicio;
+    private int _direcao = 1;
+    private bool _pausa;
+    private IReadOnlyList<TItem>? _anteriores;
+    private Timer? _timer;
+
+    protected override void OnParametersSet()
+    {
+        // Nova lista (por exemplo, outro hotel escolhido): volta ao início.
+        if (!ReferenceEquals(Items, _anteriores))
+        {
+            _anteriores = Items;
+            _inicio = 0;
+        }
+        if (_inicio >= Items.Count) _inicio = 0;
+    }
+
+    protected override void OnInitialized()
+    {
+        if (AutoAvancoSegundos > 0)
+        {
+            var periodo = TimeSpan.FromSeconds(AutoAvancoSegundos);
+            _timer = new Timer(_ => InvokeAsync(() =>
+            {
+                if (_pausa || Items.Count < 2) return;
+                Seguinte();
+                StateHasChanged();
+            }), null, periodo, periodo);
+        }
+    }
+
+    private void Seguinte()
+    {
+        if (Items.Count == 0) return;
+        _direcao = 1;
+        _inicio = (_inicio + 1) % Items.Count;
+    }
+
+    private void Anterior()
+    {
+        if (Items.Count == 0) return;
+        _direcao = -1;
+        _inicio = (_inicio - 1 + Items.Count) % Items.Count;
+    }
+
+    private void Ir(int indice)
+    {
+        _direcao = indice >= _inicio ? 1 : -1;
+        _inicio = indice;
+    }
+
+    public void Dispose() => _timer?.Dispose();
+}

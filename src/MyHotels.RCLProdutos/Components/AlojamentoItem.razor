@@ -1,0 +1,43 @@
+@inject FavoritosState Favoritos
+
+@* Alojamento (produto) apresentado no carrossel: nome e preço por cima, imagem e ações INFO / reservar. *@
+<article class="mh-prod">
+    <header class="mh-prod-titulo" @onclick="() => AoVerDetalhes.InvokeAsync(Item)">
+        <span class="mh-prod-nome">@Item.Name</span>
+        <span class="mh-prod-preco">@Item.FinalPrice.ToString("C")<small>/noite</small></span>
+    </header>
+
+    <div class="mh-prod-img" @onclick="() => AoVerDetalhes.InvokeAsync(Item)">
+        <ImagemApi Caminho="@Item.ImageUrl" Texto="@Item.Name" Classe="mh-prod-foto" />
+        <button type="button" class="mh-coracao @(Favoritos.Contem(Item.Id) ? "ativo" : null)"
+                title="@(Favoritos.Contem(Item.Id) ? "Retirar dos favoritos" : "Adicionar aos favoritos")"
+                aria-label="Favorito" @onclick="AlternarFavorito" @onclick:stopPropagation="true">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5s-7.5-4.6-9.3-9.2C1.4 7.9 3.6 4.5 7 4.5c2 0 3.6 1.1 5 2.9 1.4-1.8 3-2.9 5-2.9 3.4 0 5.6 3.4 4.3 6.8-1.8 4.6-9.3 9.2-9.3 9.2z" /></svg>
+        </button>
+        <span class="mh-prod-flag @(Item.IsAvailableForBooking ? "ok" : "info")">
+            @(Item.IsAvailableForBooking ? "Reserva online" : Item.AvailabilityMode)
+        </span>
+    </div>
+
+    <footer class="mh-prod-rodape">
+        <span class="mh-prod-meta">@Item.HotelName · @Item.CategoryName · até @Item.Capacity pax</span>
+        <span class="mh-prod-acoes">
+            <button type="button" class="mh-icone info" title="Ver características" @onclick="() => AoVerDetalhes.InvokeAsync(Item)">INFO</button>
+            @if (Item.IsAvailableForBooking)
+            {
+                <button type="button" class="mh-icone carrinho" title="Adicionar à reserva" aria-label="Adicionar à reserva"
+                        @onclick="() => AoReservar.InvokeAsync(Item)">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h2l2.4 10.2a1 1 0 0 0 1 .8h8.9a1 1 0 0 0 1-.8L20 7H6.2" /><circle cx="9.5" cy="19" r="1.6" /><circle cx="17" cy="19" r="1.6" /></svg>
+                </button>
+            }
+        </span>
+    </footer>
+</article>
+
+@code {
+    [Parameter, EditorRequired] public AccommodationDto Item { get; set; } = default!;
+    [Parameter] public EventCallback<AccommodationDto> AoVerDetalhes { get; set; }
+    [Parameter] public EventCallback<AccommodationDto> AoReservar { get; set; }
+
+    private Task AlternarFavorito() => Favoritos.AlternarAsync(Item.Id);
+}

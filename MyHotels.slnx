@@ -4,8 +4,13 @@
     <Project Path="src/MyHotels.Api/MyHotels.Api.csproj" />
     <Project Path="src/MyHotels.Domain/MyHotels.Domain.csproj" />
     <Project Path="src/MyHotels.Infrastructure/MyHotels.Infrastructure.csproj" />
-    <Project Path="src/MyHotels.Shared/MyHotels.Shared.csproj" />
     <Project Path="src/MyHotels.Maui/MyHotels.Maui.csproj" />
+  </Folder>
+  <Folder Name="/src/Frontend RCL/">
+    <Project Path="src/MyHotels.RCLAPI/MyHotels.RCLAPI.csproj" />
+    <Project Path="src/MyHotels.RCLComum/MyHotels.RCLComum.csproj" />
+    <Project Path="src/MyHotels.RCLProdutos/MyHotels.RCLProdutos.csproj" />
+    <Project Path="src/MyHotels.RCLCompras/MyHotels.RCLCompras.csproj" />
   </Folder>
   <Folder Name="/src/MyHotels.Frontend/">
     <Project Path="src/MyHotels.Frontend/MyHotels.Frontend/MyHotels.Frontend.csproj" />

@@ -3,7 +3,6 @@
   <ItemGroup>
     <ProjectReference Include="..\MyHotels.Domain\MyHotels.Domain.csproj" />
     <ProjectReference Include="..\MyHotels.Infrastructure\MyHotels.Infrastructure.csproj" />
-    <ProjectReference Include="..\MyHotels.Shared\MyHotels.Shared.csproj" />
   </ItemGroup>
 
   <PropertyGroup>

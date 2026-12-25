@@ -1,0 +1,80 @@
+@using MyHotels.RCLAPI.Services
+@inject CartState Cart
+@inject FavoritosState Favoritos
+@inject SessaoCliente Sessao
+@implements IDisposable
+
+@* Estrutura comum a todos os frontends (Web e MAUI): barra de topo + conteúdo + rodapé. *@
+<div class="mh-shell">
+    <header class="mh-topbar">
+        <a class="mh-logo" href="">My<span>Hotels</span></a>
+        <nav class="mh-nav">
+            <NavLink href="carrinho" title="Reserva em preparação">
+                <svg class="mh-nav-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h2l2.4 10.2a1 1 0 0 0 1 .8h8.9a1 1 0 0 0 1-.8L20 7H6.2" /><circle cx="9.5" cy="19" r="1.6" /><circle cx="17" cy="19" r="1.6" /></svg>
+                Reserva <span class="mh-badge">@Cart.Items.Sum(x => x.Quantity)</span>
+            </NavLink>
+            <NavLink href="favoritos" title="Alojamentos favoritos">
+                <svg class="mh-nav-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5s-7.5-4.6-9.3-9.2C1.4 7.9 3.6 4.5 7 4.5c2 0 3.6 1.1 5 2.9 1.4-1.8 3-2.9 5-2.9 3.4 0 5.6 3.4 4.3 6.8-1.8 4.6-9.3 9.2-9.3 9.2z" /></svg>
+                Favoritos @if (Favoritos.Total > 0) { <span class="mh-badge">@Favoritos.Total</span> }
+            </NavLink>
+            <span class="mh-local" title="Hotéis da cadeia">
+                <svg class="mh-nav-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6.5-6.2-6.5-11.2a6.5 6.5 0 0 1 13 0C18.5 14.8 12 21 12 21z" /><circle cx="12" cy="9.8" r="2.3" /></svg>
+                Coimbra · Lisboa · Porto · Faro
+            </span>
+            @if (Sessao.Autenticado)
+            {
+                <NavLink href="minhas-reservas">
+                    <svg class="mh-nav-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2" /><path d="M8 3v4M16 3v4M4 10h16" /></svg>
+                    As minhas reservas
+                </NavLink>
+                <span class="mh-user" title="Sessão iniciada">@Sessao.Email</span>
+                <NavLink href="conta/logout">Sair</NavLink>
+            }
+            else
+            {
+                <NavLink href="conta/login">
+                    <svg class="mh-nav-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4" /><path d="M4 21a8 8 0 0 1 16 0" /></svg>
+                    Login
+                </NavLink>
+                <NavLink href="conta/registo" class="mh-nav-cta">
+                    <svg class="mh-nav-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2" /><path d="M8 8h8M8 12h8M8 16h5" /></svg>
+                    Registar
+                </NavLink>
+            }
+        </nav>
+    </header>
+    <main>
+        @ChildContent
+    </main>
+    <footer class="mh-footer">MyHotels · Programação Web 2026/27</footer>
+</div>
+
+@code {
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    protected override void OnInitialized()
+    {
+        Cart.Changed += OnChanged;
+        Favoritos.Changed += OnChanged;
+        Sessao.Changed += OnChanged;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        // Token e favoritos estão no localStorage: só se podem ler depois do primeiro render (JS interop).
+        if (firstRender)
+        {
+            await Sessao.CarregarAsync();
+            await Favoritos.CarregarAsync();
+        }
+    }
+
+    private void OnChanged() => InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        Cart.Changed -= OnChanged;
+        Favoritos.Changed -= OnChanged;
+        Sessao.Changed -= OnChanged;
+    }
+}

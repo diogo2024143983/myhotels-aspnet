@@ -1,0 +1,77 @@
+@page "/favoritos"
+@inject ICatalogApi CatalogApi
+@inject CartState Cart
+@inject FavoritosState Favoritos
+@inject NavigationManager Navigation
+@implements IDisposable
+
+<section class="mh-details">
+    <h1>Favoritos</h1>
+    <p class="mh-meta">Os alojamentos marcados com o coração ficam guardados neste dispositivo.</p>
+
+    @if (!string.IsNullOrWhiteSpace(_error))
+    {
+        <p class="mh-error">@_error</p>
+    }
+    else if (!_loaded)
+    {
+        <p>A carregar…</p>
+    }
+    else if (Lista.Count == 0)
+    {
+        <p class="mh-empty">Ainda não marcou nenhum alojamento como favorito.</p>
+        <a class="mh-btn" href="">Ver a oferta</a>
+    }
+    else
+    {
+        <div class="mh-grelha-produtos">
+            @foreach (var item in Lista)
+            {
+                <AlojamentoItem @key="item.Id" Item="item" AoVerDetalhes="Abrir" AoReservar="Reservar" />
+            }
+        </div>
+    }
+
+    @if (!string.IsNullOrWhiteSpace(_toast))
+    {
+        <div class="mh-toast @(_toastError ? "error" : null)" @onclick="() => _toast = null">@_toast</div>
+    }
+</section>
+
+@code {
+    private IReadOnlyList<AccommodationDto> _todos = [];
+    private bool _loaded;
+    private string? _error;
+    private string? _toast;
+    private bool _toastError;
+
+    // Só os alojamentos ainda visíveis na oferta (um favorito pode ter sido retirado entretanto).
+    private List<AccommodationDto> Lista => _todos.Where(a => Favoritos.Contem(a.Id)).ToList();
+
+    protected override async Task OnInitializedAsync()
+    {
+        Favoritos.Changed += Atualizar;
+        try
+        {
+            _todos = await CatalogApi.GetAccommodationsAsync();
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        {
+            _error = "Não foi possível contactar a API.";
+        }
+        _loaded = true;
+    }
+
+    private void Atualizar() => InvokeAsync(StateHasChanged);
+
+    private void Abrir(AccommodationDto item) => Navigation.NavigateTo($"alojamento/{item.Id}");
+
+    private void Reservar(AccommodationDto item)
+    {
+        var erro = Cart.Add(item);
+        _toastError = erro is not null;
+        _toast = erro ?? $"{item.Name} foi adicionado à reserva.";
+    }
+
+    public void Dispose() => Favoritos.Changed -= Atualizar;
+}

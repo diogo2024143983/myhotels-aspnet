@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk.Razor">
+<Project Sdk="Microsoft.NET.Sdk.Razor">
 
     <PropertyGroup>
         <TargetFrameworks Condition="$([MSBuild]::IsOSPlatform('windows'))">net8.0-windows10.0.19041.0</TargetFrameworks>
@@ -69,7 +69,10 @@
 
     <ItemGroup>
         <ProjectReference Include="..\MyHotels.Domain\MyHotels.Domain.csproj" />
-        <ProjectReference Include="..\MyHotels.Shared\MyHotels.Shared.csproj" />
+        <ProjectReference Include="..\MyHotels.RCLAPI\MyHotels.RCLAPI.csproj" />
+        <ProjectReference Include="..\MyHotels.RCLComum\MyHotels.RCLComum.csproj" />
+        <ProjectReference Include="..\MyHotels.RCLProdutos\MyHotels.RCLProdutos.csproj" />
+        <ProjectReference Include="..\MyHotels.RCLCompras\MyHotels.RCLCompras.csproj" />
     </ItemGroup>
 
 </Project>

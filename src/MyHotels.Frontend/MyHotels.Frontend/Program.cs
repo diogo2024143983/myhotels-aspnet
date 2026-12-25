@@ -1,6 +1,7 @@
 ﻿using MyHotels.Frontend.Components;
-using MyHotels.Shared;
-using MyHotels.Shared.Pages;
+using MyHotels.RCLAPI;
+using MyHotels.RCLProdutos.Pages;
+using MyHotels.RCLCompras.Pages;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -25,6 +26,6 @@ app.UseAntiforgery();
 
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode()
-    .AddAdditionalAssemblies(typeof(CatalogHome).Assembly);
+    .AddAdditionalAssemblies(typeof(CatalogHome).Assembly, typeof(CartPage).Assembly);
 
 app.Run();

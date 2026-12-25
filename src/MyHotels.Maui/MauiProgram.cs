@@ -1,5 +1,5 @@
 using Microsoft.Extensions.Logging;
-using MyHotels.Shared;
+using MyHotels.RCLAPI;
 
 namespace MyHotels.Maui;
 
@@ -17,7 +17,7 @@ public static class MauiProgram
 
         builder.Services.AddMauiBlazorWebView();
 
-        // Mesmos serviços do frontend Web (registo comum em MyHotels.Shared).
+        // Mesmos serviços do frontend Web (registo comum em MyHotels.RCLAPI).
         builder.Services.AddMyHotelsFrontend(AppConfig.ApiBaseUrl);
 
 #if DEBUG

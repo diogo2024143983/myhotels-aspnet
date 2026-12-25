@@ -12,7 +12,10 @@ Trabalho prático de Programação Web 2026/2027: plataforma para uma cadeia de 
 |---------|--------|
 | `MyHotels.Domain` | Entidades, regras de estado das reservas, perfis |
 | `MyHotels.Infrastructure` | EF Core, Identity, LocalDB, migrations, seed (`Inicializacao`), `RegrasReservas` |
-| `MyHotels.Shared` | RCL do frontend: páginas, componentes, DTOs, serviços HTTP e CSS único |
+| `MyHotels.RCLAPI` | RCL: DTOs, interfaces, serviços HTTP, sessão, carrinho e favoritos |
+| `MyHotels.RCLComum` | RCL: layout (`AppShell`), frisos, `ImagemApi`, CSS único e imagens |
+| `MyHotels.RCLProdutos` | RCL: página inicial (oferta), detalhe do alojamento e favoritos |
+| `MyHotels.RCLCompras` | RCL: reserva/carrinho, login, registo, logout e histórico |
 | `MyHotels.Frontend` | Host Blazor Web do frontend (consome a API) |
 | `MyHotels.Maui` | Host Blazor Hybrid do mesmo frontend (Windows/Android/iOS/macOS) |
 | `MyHotels.Admin` | Gestão de Hotéis (acesso direto à BD) |
@@ -71,5 +74,8 @@ Gera `entrega/BaseDados/` com `MyHotels.bak` e cópias de `MyHotels.mdf`/`MyHote
 - Ficha 2: RCL partilhada + Blazor Web + Blazor Hybrid (MAUI).
 - Fichas 3–6: Gestão com Identity, entidades, migrations, seed, NavMenu, CRUD com filtros,
   ordenação, paginação e imagens.
+- Ficha 7: frontend dividido em 4 RCL (RCLAPI, RCLComum, RCLProdutos, RCLCompras).
 - Fichas 7–8: API com Swagger e JWT, serviço de imagens (endereço da API + caminho), registo comum
-  dos serviços nos dois hosts (`AddMyHotelsFrontend`), loja com frisos e carrinho.
+  dos serviços nos dois hosts (`AddMyHotelsFrontend`), loja com frisos e carrinho segundo
+  o esquema de interface obrigatório (barra, friso de hotéis, friso de categorias, carrossel com
+  favoritos/INFO/carrinho e “A nossa sugestão”).
