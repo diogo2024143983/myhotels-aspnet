@@ -3,6 +3,10 @@
     <PropertyGroup>
         <TargetFrameworks Condition="$([MSBuild]::IsOSPlatform('windows'))">net8.0-windows10.0.19041.0</TargetFrameworks>
         <TargetFrameworks Condition="!$([MSBuild]::IsOSPlatform('windows'))">net8.0-maccatalyst</TargetFrameworks>
+        <!-- Android e iOS: o mesmo código e as mesmas pastas Platforms/. Ativar com -p:IncluirMoveis=true
+             (ou IncluirMoveis=true no Directory.Build.props) numa máquina com os workloads MAUI .NET 8
+             android/ios instalados (Visual Studio 2022 com "Desenvolvimento de UI de aplicações multiplataforma .NET"). -->
+        <TargetFrameworks Condition="'$(IncluirMoveis)' == 'true'">net8.0-android;net8.0-ios;$(TargetFrameworks)</TargetFrameworks>
         <!-- Uncomment to also build the tizen app. You will need to install tizen by following this: https://github.com/Samsung/Tizen.NET -->
         <!-- <TargetFrameworks>$(TargetFrameworks);net8.0-tizen</TargetFrameworks> -->
 

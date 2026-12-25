@@ -54,6 +54,9 @@ A Gestão e a API usam a **mesma** base de dados LocalDB `MyHotels`. O frontend 
    Tunnel* (acesso público), executar a API e copiar o endereço `https://….devtunnels.ms/` para:
    - Web: `ApiBaseUrl` em `src/MyHotels.Frontend/MyHotels.Frontend/appsettings.json`;
    - MAUI: `ApiBaseUrl` em `src/MyHotels.Maui/AppConfig.cs`.
+5. **MAUI**: por omissão compila para Windows (e Mac Catalyst no macOS). Para Android/iOS (mesmo código,
+   pastas `Platforms/`), compilar com `-p:IncluirMoveis=true` numa máquina com os workloads MAUI .NET 8
+   android/ios instalados.
 
 Fluxo de demonstração: consultar a oferta sem login → preparar a reserva → registar um Cliente →
 ativá-lo na Gestão (Clientes) → entrar → reservar e pagar → na Gestão, confirmar a reserva e expedir
