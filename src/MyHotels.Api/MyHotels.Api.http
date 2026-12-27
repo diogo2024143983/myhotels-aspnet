@@ -28,6 +28,21 @@ Content-Type: application/json
 
 { "email": "cliente@myhotels.local", "password": "Cliente#2026!" }
 
+### Renovar a sessão (o refresh token só serve uma vez; a resposta traz um par novo)
+POST {{api}}/api/auth/refresh
+Content-Type: application/json
+
+{ "refreshToken": "colar_aqui_o_refresh_token" }
+
+### Terminar a sessão (o refresh token deixa de valer)
+POST {{api}}/api/auth/logout
+Content-Type: application/json
+
+{ "refreshToken": "colar_aqui_o_refresh_token" }
+
+### Chave pública RS256 (verifica as assinaturas dos tokens)
+GET {{api}}/api/auth/chave-publica
+
 ### Histórico de reservas do Cliente
 GET {{api}}/api/bookings/mine
 Authorization: Bearer {{token}}

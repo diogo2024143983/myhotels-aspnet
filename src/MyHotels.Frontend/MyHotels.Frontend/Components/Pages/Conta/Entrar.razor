@@ -1,0 +1,117 @@
+@page "/conta/login"
+@* Entrar, versão Web. Esta página NÃO é interativa (o App.razor não lhe dá render mode):
+   no fim é preciso criar o cookie de sessão, e um cookie só se cria na RESPOSTA a um pedido HTTP.
+   O formulário faz um POST normal e a resposta leva o cookie HttpOnly. Os tokens ficam no
+   ArmazemSessoes (memória do servidor); o browser só recebe o número da sessão, dentro do cookie.
+   (No MAUI não há cookies: a página de lá é interativa e guarda os tokens no SecureStorage.) *@
+@using System.ComponentModel.DataAnnotations
+@using Microsoft.AspNetCore.Authentication
+@using Microsoft.AspNetCore.Authentication.Cookies
+@using MyHotels.Frontend.Sessao
+@using MyHotels.RCLAPI.DTO
+@inject AutenticacaoApi Autenticacao
+@inject ArmazemSessoes Armazem
+@inject NavigationManager Navigation
+
+<PageTitle>Entrar</PageTitle>
+
+<section class="mh-details mh-form-page">
+    <h1>Entrar como Cliente</h1>
+    <p class="mh-meta">A autenticação é feita na API (Identity + JWT) e só é necessária para efetivar reservas.</p>
+    <EditForm Model="Dados" FormName="entrar" OnValidSubmit="EntrarAsync" method="post">
+        <DataAnnotationsValidator />
+        <ValidationSummary />
+        <div class="form-group">
+            <label for="email">Email</label>
+            <InputText id="email" type="email" @bind-Value="Dados.Email" class="form-control" autocomplete="username" />
+        </div>
+        <div class="form-group">
+            <label for="password">Password</label>
+            <InputText id="password" type="password" @bind-Value="Dados.Password" class="form-control" autocomplete="current-password" />
+        </div>
+        @if (!string.IsNullOrWhiteSpace(_message))
+        {
+            <p class="mh-error">@_message</p>
+        }
+        <div class="mh-card-actions">
+            <button class="mh-btn" type="submit">Entrar</button>
+            <a class="mh-link" href="conta/registo">Ainda não tem conta? Registe-se</a>
+        </div>
+    </EditForm>
+</section>
+
+@code {
+    // O pedido HTTP a que se está a responder (só existe porque a página não é interativa).
+    [CascadingParameter]
+    private HttpContext? HttpContext { get; set; }
+
+    [SupplyParameterFromForm]
+    private LoginModel Dados { get; set; } = new();
+
+    [SupplyParameterFromQuery]
+    public string? ReturnUrl { get; set; }
+
+    private string? _message;
+
+    protected override void OnInitialized()
+    {
+        // Chegou-se aqui por um link numa página interativa: não há HttpContext. Recarrega-se a
+        // página com um pedido HTTP normal (o mesmo truque da página de login da Gestão).
+        if (HttpContext is null)
+        {
+            Navigation.Refresh(forceReload: true);
+        }
+    }
+
+    private async Task EntrarAsync()
+    {
+        ApiResult<AuthResponse> resposta;
+        try
+        {
+            // 1. A API confirma as credenciais e devolve o token de acesso e o refresh token.
+            resposta = await Autenticacao.LoginAsync(new LoginRequest(Dados.Email.Trim(), Dados.Password, "Web"));
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        {
+            _message = "Não foi possível contactar a API.";
+            return;
+        }
+
+        if (!resposta.Ok || resposta.Value is null)
+        {
+            _message = resposta.Error;
+            return;
+        }
+
+        if (!resposta.Value.Roles.Contains("Cliente"))
+        {
+            await Autenticacao.SairAsync(resposta.Value.RefreshToken);
+            _message = "O frontend é só para clientes. Funcionários e administradores usam a Gestão de Hotéis.";
+            return;
+        }
+
+        // 2. Os tokens ficam no cofre, na memória deste servidor.
+        var numero = Armazem.Criar(resposta.Value);
+
+        // 3. O cookie (cifrado pelo ASP.NET Core, HttpOnly) leva só o número da gaveta, o email e os perfis.
+        await HttpContext!.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme,
+            ArmazemSessoes.Utilizador(resposta.Value, numero),
+            new AuthenticationProperties { IsPersistent = true });
+
+        // 4. Numa página estática, o NavigateTo é um redirect HTTP: a página seguinte já leva o cookie.
+        Navigation.NavigateTo(LocalUrl(ReturnUrl) ?? "carrinho");
+    }
+
+    // Só endereços locais da aplicação (evita redirecionamentos para outros sites).
+    private static string? LocalUrl(string? url) =>
+        string.IsNullOrWhiteSpace(url) || url.Contains(':') || url.StartsWith("//") ? null : url.TrimStart('/');
+
+    private sealed class LoginModel
+    {
+        [Required(ErrorMessage = "O email é obrigatório."), EmailAddress(ErrorMessage = "Email inválido.")]
+        public string Email { get; set; } = string.Empty;
+
+        [Required(ErrorMessage = "A password é obrigatória.")]
+        public string Password { get; set; } = string.Empty;
+    }
+}

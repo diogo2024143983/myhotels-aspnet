@@ -1,6 +1,9 @@
 @page "/conta/login"
+@* Entrar, versão MAUI: página interativa; os tokens ficam no SecureStorage (SessaoMauiArmazenamento).
+   A versão Web (MyHotels.Frontend) é estática, porque tem de criar um cookie na resposta HTTP. *@
 @using System.ComponentModel.DataAnnotations
-@inject BookingApiService Bookings
+@using MyHotels.RCLAPI.DTO
+@inject AutenticacaoApi Autenticacao
 @inject SessaoCliente Sessao
 @inject NavigationManager Navigation
 
@@ -45,7 +48,7 @@
         _message = null;
         try
         {
-            var response = await Bookings.LoginAsync(new LoginRequest(_model.Email.Trim(), _model.Password));
+            var response = await Autenticacao.LoginAsync(new LoginRequest(_model.Email.Trim(), _model.Password, "MAUI"));
             if (!response.Ok || response.Value is null)
             {
                 _message = response.Error;
@@ -54,11 +57,12 @@
 
             if (!response.Value.Roles.Contains("Cliente"))
             {
+                await Autenticacao.SairAsync(response.Value.RefreshToken);
                 _message = "O frontend é só para clientes. Funcionários e administradores usam a Gestão de Hotéis.";
                 return;
             }
 
-            await Sessao.IniciarAsync(response.Value.Token);
+            await Sessao.IniciarAsync(response.Value);
             Navigation.NavigateTo(LocalUrl(ReturnUrl) ?? "carrinho");
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)

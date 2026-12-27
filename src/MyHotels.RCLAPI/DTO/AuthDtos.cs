@@ -1,6 +1,9 @@
 namespace MyHotels.RCLAPI.DTO;
 
-public sealed record LoginRequest(string Email, string Password);
+/// <param name="Aplicacao">Web ou MAUI: a API guarda um refresh token por aplicação.</param>
+public sealed record LoginRequest(string Email, string Password, string Aplicacao = "Web");
+
+public sealed record RefreshRequest(string RefreshToken);
 
 public sealed record RegisterCustomerRequest(
     string Email,
@@ -12,9 +15,11 @@ public sealed record RegisterCustomerRequest(
     string? PostalCode,
     string? Address);
 
+/// <summary>Resposta do login e da renovação: token de acesso (JWT RS256, curto) e refresh token (uso único).</summary>
 public sealed record AuthResponse(
     string Token,
     DateTime ExpiresAtUtc,
+    string RefreshToken,
     string Email,
     IReadOnlyList<string> Roles);
 

@@ -61,11 +61,12 @@
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        // Token e favoritos estão no localStorage: só se podem ler depois do primeiro render (JS interop).
+        // Favoritos e reserva em preparação estão no localStorage (JS interop): só depois do primeiro render.
         if (firstRender)
         {
             await Sessao.CarregarAsync();
             await Favoritos.CarregarAsync();
+            await Cart.CarregarAsync();
         }
     }
 

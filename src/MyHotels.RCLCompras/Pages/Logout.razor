@@ -1,17 +1,17 @@
 @page "/conta/logout"
 @inject SessaoCliente Sessao
 @inject CartState Cart
-@inject NavigationManager Navigation
 
 <p class="mh-details">A terminar sessão...</p>
 
 @code {
-    // Usa JS interop (localStorage), por isso só depois do primeiro render.
+    // Esvazia a reserva em preparação (também no localStorage, daí o OnAfterRenderAsync) e termina a sessão.
+    // Na Web, terminar passa pelo endpoint /conta/sair (apaga o cookie HttpOnly numa resposta HTTP);
+    // no MAUI, avisa a API e apaga os tokens do SecureStorage. Em ambos volta-se à página inicial.
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (!firstRender) return;
+        await Cart.LimparAsync();
         await Sessao.TerminarAsync();
-        Cart.Clear();
-        Navigation.NavigateTo("");
     }
 }

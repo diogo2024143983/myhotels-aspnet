@@ -1,4 +1,4 @@
-﻿using System.Text;
+﻿using MyHotels.Api.Autenticacao;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
@@ -48,20 +48,47 @@ builder.Services.AddSwaggerGen(options =>
 builder.Services.AddMyHotelsData(builder.Configuration);
 builder.Services.AddMyHotelsIdentityCore();
 
-var jwtKey = builder.Configuration["Jwt:Key"]
-    ?? throw new InvalidOperationException("JWT signing key was not configured.");
+// JWT com RS256: a chave privada (só na API) assina, a chave pública verifica.
+// 1. As opções dos tokens: a secção "Jwt" do appsettings.json.
+var opcoesJwt = builder.Configuration.GetSection("Jwt").Get<OpcoesJwt>()
+    ?? throw new InvalidOperationException("Falta a secção 'Jwt' no appsettings.json.");
+builder.Services.Configure<OpcoesJwt>(builder.Configuration.GetSection("Jwt"));
+
+// 2. As chaves RSA: lidas da pasta Chaves, ou criadas no primeiro arranque (Singleton).
+var chaves = ChavesJwt.CarregarOuCriar(Path.Combine(builder.Environment.ContentRootPath, opcoesJwt.PastaChaves));
+builder.Services.AddSingleton(chaves);
+builder.Services.AddScoped<TokenService>();
+
+// 3. Em cada pedido, o JwtBearer lê "Authorization: Bearer <token>" e verifica-o.
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(options =>
     {
         options.TokenValidationParameters = new TokenValidationParameters
         {
+            // A assinatura, com a chave PÚBLICA, e só com o algoritmo esperado.
             ValidateIssuerSigningKey = true,
-            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtKey)),
+            IssuerSigningKey = chaves.Publica,
+            ValidAlgorithms = [SecurityAlgorithms.RsaSha256],
             ValidateIssuer = true,
-            ValidIssuer = builder.Configuration["Jwt:Issuer"],
+            ValidIssuer = opcoesJwt.Emissor,
             ValidateAudience = true,
-            ValidAudience = builder.Configuration["Jwt:Audience"],
-            ValidateLifetime = true
+            ValidAudience = opcoesJwt.Audiencia,
+            ValidateLifetime = true,
+            // Sem isto o .NET tolera 5 minutos depois do "exp".
+            ClockSkew = TimeSpan.FromSeconds(opcoesJwt.SegundosTolerancia)
+        };
+        options.Events = new JwtBearerEvents
+        {
+            // Token expirado: o cabeçalho diz ao frontend que deve renovar (POST api/auth/refresh).
+            OnChallenge = contexto =>
+            {
+                if (contexto.AuthenticateFailure is SecurityTokenExpiredException)
+                {
+                    contexto.Response.Headers.Append("X-Token-Expirado", "true");
+                }
+
+                return Task.CompletedTask;
+            }
         };
     });
 builder.Services.AddAuthorization();

@@ -22,10 +22,17 @@ public static class RegistoServicos
         services.AddSingleton(new ImagensApi(api));
         services.AddScoped<CartState>();
         services.AddScoped<FavoritosState>();
-        services.AddScoped<ITokenStore, BrowserTokenStore>();
+        // A sessão do Cliente. Onde se guardam os tokens (ISessaoArmazenamento) regista-o cada anfitrião:
+        // Web: memória do servidor + cookie HttpOnly (BFF); MAUI: SecureStorage.
         services.AddScoped<SessaoCliente>();
 
         services.AddHttpClient<ICatalogApi, CatalogApiService>(client =>
+        {
+            client.BaseAddress = api;
+            client.Timeout = TimeSpan.FromSeconds(15);
+            client.DefaultRequestHeaders.Add(DevTunnelHeader, "true");
+        });
+        services.AddHttpClient<AutenticacaoApi>(client =>
         {
             client.BaseAddress = api;
             client.Timeout = TimeSpan.FromSeconds(15);

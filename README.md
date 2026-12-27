@@ -24,6 +24,12 @@ Trabalho prático de Programação Web 2026/2027: plataforma para uma cadeia de 
 
 A Gestão e a API usam a **mesma** base de dados LocalDB `MyHotels`. O frontend fala **só** com a API (JWT).
 
+**Autenticação do frontend** (como na Ficha 8): a API assina os tokens com **RS256** (par de chaves RSA
+criado no primeiro arranque em `src/MyHotels.Api/Chaves/`, fora do Git) e devolve um token de acesso de
+5 minutos e um **refresh token** de 7 dias, de uso único, guardado só como resumo SHA-256. O frontend renova
+a sessão sozinho quando recebe 401. Na **Web** (padrão BFF) os tokens ficam na memória do servidor do
+frontend e o browser só tem um cookie HttpOnly; no **MAUI** ficam no `SecureStorage`.
+
 ## Requisitos
 
 - Visual Studio 2022 com as workloads ASP.NET e .NET MAUI

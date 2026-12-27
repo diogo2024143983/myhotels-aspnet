@@ -8,13 +8,22 @@
     <link rel="icon" type="image/svg+xml" href="images/logo.svg" />
     <link rel="stylesheet" href="_content/MyHotels.RCLComum/css/frontend.css" />
     <link rel="stylesheet" href="app.css" />
-    <link rel="stylesheet" href="MyHotels.Frontend.styles.css" />
-    <HeadOutlet @rendermode="InteractiveServer" />
+    <HeadOutlet @rendermode="RenderModeForPage" />
 </head>
 
 <body>
-    <Routes @rendermode="InteractiveServer" />
+    <Routes @rendermode="RenderModeForPage" />
     <script src="_framework/blazor.web.js"></script>
 </body>
 
 </html>
+
+@code {
+    [CascadingParameter]
+    private HttpContext HttpContext { get; set; } = default!;
+
+    // Todas as páginas são interativas, exceto o login: esse é estático porque tem de criar o
+    // cookie de sessão na resposta HTTP ao formulário (ver Components/Pages/Conta/Entrar.razor).
+    private IComponentRenderMode? RenderModeForPage =>
+        HttpContext.Request.Path.StartsWithSegments("/conta/login") ? null : InteractiveServer;
+}

@@ -19,3 +19,6 @@ appsettings.Local.json
 
 # Exportação da BD para entrega (gerada por scripts/exportar-bd.ps1)
 entrega/
+
+# Chaves RSA da API (geradas no primeiro arranque; nunca publicar a chave privada)
+src/MyHotels.Api/Chaves/

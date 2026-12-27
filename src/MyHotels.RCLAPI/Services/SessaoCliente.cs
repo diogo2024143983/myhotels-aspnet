@@ -1,93 +1,108 @@
-using System.Text;
-using System.Text.Json;
+using Microsoft.Extensions.Logging;
+using MyHotels.RCLAPI.DTO;
 
 namespace MyHotels.RCLAPI.Services;
 
 /// <summary>
-/// Sessão do cliente no frontend. O JWT fica guardado no dispositivo (localStorage, via
-/// <see cref="ITokenStore"/>) e em memória neste serviço (scoped ao circuito/aplicação),
-/// de onde o <see cref="BookingApiService"/> o lê para o cabeçalho Authorization.
+/// A sessão do Cliente, vista pelas páginas e pelo <see cref="BookingApiService"/>.
+/// O token de acesso (JWT RS256) dura poucos minutos; quando a API responde 401 a um pedido,
+/// <see cref="RenovarAsync"/> troca o refresh token por um par novo e o pedido é repetido.
+/// Onde os tokens ficam guardados depende do anfitrião (<see cref="ISessaoArmazenamento"/>).
 /// </summary>
-public sealed class SessaoCliente(ITokenStore tokenStore)
+public sealed class SessaoCliente(ISessaoArmazenamento armazenamento, AutenticacaoApi autenticacao, ILogger<SessaoCliente> logger)
 {
     private bool _carregada;
 
-    public string? Token { get; private set; }
     public string? Email { get; private set; }
-    public bool Autenticado => Token is not null;
+    public bool Autenticado => Email is not null;
     public event Action? Changed;
 
-    /// <summary>
-    /// Lê o token guardado no dispositivo (uma vez). Usa JS interop, por isso no Blazor Web
-    /// deve ser chamado em OnAfterRenderAsync.
-    /// </summary>
+    /// <summary>Lê a sessão guardada (uma vez) e devolve se há Cliente com sessão iniciada.</summary>
     public async Task<bool> CarregarAsync()
     {
-        if (_carregada)
+        if (!_carregada)
         {
-            return Autenticado;
+            _carregada = true;
+            Definir((await armazenamento.LerAsync())?.Tokens);
         }
 
-        var token = await tokenStore.GetAsync();
-        _carregada = true;
-        if (token is not null && LerEmailValido(token) is null)
-        {
-            await tokenStore.ClearAsync(); // expirado ou inválido
-            token = null;
-        }
-
-        Definir(token);
         return Autenticado;
     }
 
-    public async Task IniciarAsync(string token)
+    /// <summary>Guarda a sessão acabada de abrir (login interativo, no MAUI).</summary>
+    public async Task IniciarAsync(AuthResponse tokens)
     {
-        await tokenStore.SetAsync(token);
+        await armazenamento.GuardarAsync(new SessaoGuardada(tokens));
         _carregada = true;
-        Definir(token);
+        Definir(tokens);
     }
 
+    /// <summary>O token de acesso atual, ou null se ninguém entrou.</summary>
+    public async Task<string?> ObterTokenAsync() => (await armazenamento.LerAsync())?.Tokens.Token;
+
+    /// <summary>
+    /// A API recusou <paramref name="tokenQueFalhou"/> (401): pede um par novo com o refresh token.
+    /// Devolve true se já há um token novo para repetir o pedido.
+    /// </summary>
+    public async Task<bool> RenovarAsync(string tokenQueFalhou)
+    {
+        var sessao = await armazenamento.LerAsync();
+        if (sessao is null)
+        {
+            return false;
+        }
+
+        await sessao.Trinco.WaitAsync();
+        try
+        {
+            // Enquanto esperava pelo trinco, outro pedido pode já ter renovado.
+            if (sessao.Tokens.Token != tokenQueFalhou)
+            {
+                return true;
+            }
+
+            ApiResult<AuthResponse> resultado;
+            try
+            {
+                resultado = await autenticacao.RenovarAsync(sessao.Tokens.RefreshToken);
+            }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+            {
+                // Sem rede: não se apaga a sessão, o refresh token pode continuar válido.
+                return false;
+            }
+
+            if (resultado.Ok && resultado.Value is not null)
+            {
+                sessao.Tokens = resultado.Value;
+                await armazenamento.GuardarAsync(sessao);
+                logger.LogInformation("Token renovado para {Email}; expira às {Hora:HH:mm:ss} (UTC).", sessao.Tokens.Email, sessao.Tokens.ExpiresAtUtc);
+                return true;
+            }
+
+            // Refresh token recusado (expirado, já usado, conta inativada): a sessão acabou.
+            logger.LogInformation("Renovação recusada: a sessão de {Email} terminou.", sessao.Tokens.Email);
+            await armazenamento.ApagarAsync();
+            Definir(null);
+            return false;
+        }
+        finally
+        {
+            sessao.Trinco.Release();
+        }
+    }
+
+    /// <summary>Termina a sessão (avisa a API e apaga os tokens; na Web passa pelo endpoint /conta/sair).</summary>
     public async Task TerminarAsync()
     {
-        await tokenStore.ClearAsync();
+        await armazenamento.SairAsync();
         _carregada = true;
         Definir(null);
     }
 
-    private void Definir(string? token)
+    private void Definir(AuthResponse? tokens)
     {
-        Token = token;
-        Email = token is null ? null : LerEmailValido(token);
+        Email = tokens?.Email;
         Changed?.Invoke();
-    }
-
-    /// <summary>Devolve o email do token se este ainda não tiver expirado; senão null.</summary>
-    private static string? LerEmailValido(string token)
-    {
-        var partes = token.Split('.');
-        if (partes.Length != 3)
-        {
-            return null;
-        }
-
-        try
-        {
-            var payload = partes[1].Replace('-', '+').Replace('_', '/');
-            payload = payload.PadRight(payload.Length + (4 - payload.Length % 4) % 4, '=');
-            using var json = JsonDocument.Parse(Encoding.UTF8.GetString(Convert.FromBase64String(payload)));
-            var root = json.RootElement;
-
-            if (root.TryGetProperty("exp", out var exp)
-                && DateTimeOffset.FromUnixTimeSeconds(exp.GetInt64()) <= DateTimeOffset.UtcNow)
-            {
-                return null;
-            }
-
-            return root.TryGetProperty("email", out var email) ? email.GetString() ?? "cliente" : "cliente";
-        }
-        catch (Exception ex) when (ex is FormatException or JsonException or InvalidOperationException)
-        {
-            return null;
-        }
     }
 }
