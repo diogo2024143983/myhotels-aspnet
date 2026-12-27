@@ -39,6 +39,19 @@
     [SupplyParameterFromQuery]
     public string? ReturnUrl { get; set; }
 
+    // O login tem de correr em renderização estática (precisa do HttpContext para escrever o cookie).
+    // Se se chegar aqui por navegação interativa, recarrega-se a página a partir do servidor.
+    [CascadingParameter]
+    private HttpContext? HttpContext { get; set; }
+
+    protected override void OnInitialized()
+    {
+        if (HttpContext is null)
+        {
+            Navigation.Refresh(forceReload: true);
+        }
+    }
+
     [SupplyParameterFromForm]
     private LoginModel _model { get; set; } = new();
     private string? _error;

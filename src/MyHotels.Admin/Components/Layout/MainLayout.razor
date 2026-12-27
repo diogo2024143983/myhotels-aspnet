@@ -11,10 +11,15 @@
             <AuthorizeView>
                 <Authorized>
                     <span>@context.User.Identity?.Name</span>
-                    <a href="/Account/Logout">Terminar sessão</a>
+                    @* Logout por POST para um endpoint do servidor (como no template Identity): o SignOut
+                       precisa de escrever o cookie na resposta HTTP, o que não é possível dentro do circuito. *@
+                    <form action="/Account/Logout" method="post">
+                        <AntiforgeryToken />
+                        <button type="submit" class="link-button">Terminar sessão</button>
+                    </form>
                 </Authorized>
                 <NotAuthorized>
-                    <a href="/Account/Login">Login</a>
+                    <a href="/Account/Login" data-enhance-nav="false">Login</a>
                 </NotAuthorized>
             </AuthorizeView>
         </div>

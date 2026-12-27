@@ -5,6 +5,7 @@ using MyHotels.Admin.Components;
 using MyHotels.Domain.Identity;
 using MyHotels.Infrastructure;
 using MyHotels.Infrastructure.Data;
+using MyHotels.Infrastructure.Identity;
 using MyHotels.Admin.Interfaces;
 using MyHotels.Admin.Services;
 
@@ -56,6 +57,13 @@ app.UseStaticFiles();
 app.UseAntiforgery();
 app.UseAuthentication();
 app.UseAuthorization();
+
+// Terminar sessão: endpoint POST (o formulário do MainLayout envia o token antiforgery).
+app.MapPost("/Account/Logout", async (SignInManager<ApplicationUser> signInManager) =>
+{
+    await signInManager.SignOutAsync();
+    return Results.LocalRedirect("/Account/Login");
+}).RequireAuthorization();
 
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();

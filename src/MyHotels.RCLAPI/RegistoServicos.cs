@@ -9,6 +9,9 @@ namespace MyHotels.RCLAPI;
 /// </summary>
 public static class RegistoServicos
 {
+    /// <summary>Header que salta a página de aviso do Dev Tunnel (como na aplicação de referência das aulas); em localhost não faz nada.</summary>
+    public const string DevTunnelHeader = "X-Tunnel-Skip-AntiPhishing-Page";
+
     public static IServiceCollection AddMyHotelsFrontend(this IServiceCollection services, string apiBaseUrl)
     {
         if (!Uri.TryCreate(apiBaseUrl, UriKind.Absolute, out var api))
@@ -26,11 +29,13 @@ public static class RegistoServicos
         {
             client.BaseAddress = api;
             client.Timeout = TimeSpan.FromSeconds(15);
+            client.DefaultRequestHeaders.Add(DevTunnelHeader, "true");
         });
         services.AddHttpClient<BookingApiService>(client =>
         {
             client.BaseAddress = api;
             client.Timeout = TimeSpan.FromSeconds(15);
+            client.DefaultRequestHeaders.Add(DevTunnelHeader, "true");
         });
 
         return services;

@@ -1,6 +1,48 @@
-@MyHotels.Api_HostAddress = http://localhost:5216
+# Pedidos de teste à API do MyHotels (Visual Studio / VS Code REST Client). Também se pode usar o Swagger.
+@api = https://localhost:7280
+@token = colar_aqui_o_token_devolvido_pelo_login
 
-GET {{MyHotels.Api_HostAddress}}/weatherforecast/
+### Catálogo (anónimo)
+GET {{api}}/api/hotels
 Accept: application/json
 
 ###
+GET {{api}}/api/categories
+Accept: application/json
+
+###
+GET {{api}}/api/accommodations?hotelId=1&sort=price
+Accept: application/json
+
+### Alojamento em destaque (escolhido ao acaso)
+GET {{api}}/api/accommodations/featured
+Accept: application/json
+
+###
+GET {{api}}/api/accommodations/1
+Accept: application/json
+
+### Login de Cliente (devolve o JWT)
+POST {{api}}/api/auth/login
+Content-Type: application/json
+
+{ "email": "cliente@myhotels.local", "password": "Cliente#2026!" }
+
+### Histórico de reservas do Cliente
+GET {{api}}/api/bookings/mine
+Authorization: Bearer {{token}}
+
+### Nova reserva (alojamentos de um só hotel)
+POST {{api}}/api/bookings
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "checkIn": "2027-02-10", "checkOut": "2027-02-12", "items": [ { "accommodationId": 1, "quantity": 1 } ] }
+
+### Pagar (simulado) e cancelar
+POST {{api}}/api/bookings/1/pay
+Authorization: Bearer {{token}}
+
+###
+POST {{api}}/api/bookings/1/cancel
+Authorization: Bearer {{token}}
